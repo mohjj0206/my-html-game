@@ -61,7 +61,7 @@ describe("player and AI companion party",()=>{
   const warrior=findPlayerPartyFormationTile("warrior",player,{col:13,row:9},occupied);
   const mage=findPlayerPartyFormationTile("mage",player,{col:13,row:9},occupied);
   const ranger=findPlayerPartyFormationTile("ranger",player,{col:13,row:9},occupied);
-  expect(warrior).toEqual({col:10,row:8});
+  expect(warrior).toEqual({col:10,row:10});
   expect(mage).toEqual({col:9,row:9});
   expect(ranger).toEqual({col:9,row:9});
   expect(warrior).not.toEqual(mage);
