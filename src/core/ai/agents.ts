@@ -5,7 +5,7 @@ import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
-import { companionMaxHp, companionMaxMp, recoverCompanionResources } from "./companionCombat";
+import { canJoinCompanionHunt, companionMaxHp, companionMaxMp, recoverCompanionResources } from "./companionCombat";
 import { isValidCompanionEquipment } from "./companionEquipment";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
@@ -58,6 +58,7 @@ export function createAiWorld(now=Date.now()):AiWorldState{
 }
 export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  if(agent.companionHp!==undefined&&agent.companionHp<=0)return {activity:"rest",score:Number.POSITIVE_INFINITY,reason:"昏迷休整"};
+ if((agent.companionHp!==undefined||agent.companionMp!==undefined)&&!canJoinCompanionHunt(agent))return {activity:"rest",score:Number.POSITIVE_INFINITY,reason:"戰後資源不足，休整至可安全冒險"};
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
  const scored=options.map((activity,index)=>{
   let score=scheduleBias(activity,minute);
