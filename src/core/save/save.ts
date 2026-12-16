@@ -47,7 +47,7 @@ export function parseGameSave(serialized:string):GameSave|null {
       !Number.isFinite(value.savedAt)||!isCharacter(value.character)||!isQuestJournal(value.quests))return null;
     const aiWorld=value.version===1?createAiWorld(value.savedAt):value.aiWorld;
     if(!isValidAiWorld(aiWorld))return null;
-    const playerParty=value.version>=3?value.playerParty:null;
+    const playerParty=Number(value.version)>=3?value.playerParty:null;
     if(playerParty!==null&&!isValidPlayerParty(playerParty,aiWorld))return null;
     return createGameSave(value.character,value.quests,value.savedAt,aiWorld,playerParty);
   }catch{return null;}
