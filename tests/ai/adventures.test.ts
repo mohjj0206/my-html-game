@@ -50,6 +50,12 @@ describe("AI autonomous adventures",()=>{
     expect(paired.find(agent=>agent.id==="celeste")?.partyId).toBe(paired.find(agent=>agent.id===darin.id)?.partyId);
   });
 
+  it("leaves exhausted or hostile hunters without a forced party",()=>{
+    const agents=createAiWorld(0).agents.slice(0,2).map((agent,index)=>({...agent,zone:"forest" as const,activity:"hunt" as const,stamina:index===0?10:80,relationships:{[index===0?"borin":"aria"]:-30}}));
+    const paired=assignHuntingParties(agents);
+    expect(paired.every(agent=>agent.partyId===null)).toBe(true);
+  });
+
   it("shares one deterministic party encounter and does not duplicate loot",()=>{
     const world=createAiWorld(0);
     const first={...world.agents.find(a=>a.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8}};

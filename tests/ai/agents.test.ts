@@ -6,7 +6,7 @@ import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/sav
 import {isForestWalkable} from "../../src/core/world/forest";
 import {isWalkable} from "../../src/core/world/map";
 import {decideMonsterBehavior} from "../../src/core/ai/monsterBrain";
-import {interactWithAgent,relationshipLabel,resolveSocialInteractions} from "../../src/core/ai/social";
+import {buildPlayerGreeting,interactWithAgent,relationshipLabel,resolveAiSupportRequests,resolveSocialInteractions} from "../../src/core/ai/social";
 
 describe("autonomous adventurer simulation",()=>{
  it("creates ten distinct persistent adventurers with class and persona data",()=>{
@@ -122,6 +122,33 @@ describe("autonomous adventurer simulation",()=>{
   expect(blocked.accepted).toBe(false);
   expect(blocked.relationship).toBe(5);
   expect(blocked.agent).toBe(first.agent);
+ });
+ it("allows a trusted nearby companion to spend supplies supporting a tired adventurer",()=>{
+  const world=createAiWorld(0);
+  const requester={...world.agents.find(agent=>agent.id==="aria")!,zone:"forest" as const,tile:{col:10,row:8},stamina:20,relationships:{borin:30}};
+  const helper={...world.agents.find(agent=>agent.id==="borin")!,zone:"forest" as const,tile:{col:11,row:8},stamina:70,supplies:2,relationships:{aria:35}};
+  const result=resolveAiSupportRequests([requester,helper],600)!;
+  const supported=result.find(agent=>agent.id==="aria")!;
+  const supporter=result.find(agent=>agent.id==="borin")!;
+  expect(supported.stamina).toBe(32);
+  expect(supported.relationships?.borin).toBe(32);
+  expect(supporter.supplies).toBe(1);
+  expect(supporter.memories?.at(-1)).toContain("支援");
+  expect(resolveAiSupportRequests(result,615)).toBeNull();
+ });
+ it("does not let strangers or hostile companions provide free support",()=>{
+  const world=createAiWorld(0);
+  const requester={...world.agents[0],zone:"forest" as const,tile:{col:10,row:8},stamina:10};
+  const helper={...world.agents[1],zone:"forest" as const,tile:{col:11,row:8},stamina:70,supplies:2};
+  expect(resolveAiSupportRequests([requester,helper],600)).toBeNull();
+  expect(resolveAiSupportRequests([{...requester,relationships:{borin:-30}},{...helper,relationships:{aria:-30}}],600)).toBeNull();
+ });
+ it("uses remembered player choices to shape the next greeting",()=>{
+  const agent=createAiWorld(0).agents[0];
+  const helped=interactWithAgent(agent,"help",500).agent;
+  expect(buildPlayerGreeting(helped)).toContain("伸出援手");
+  const insulted=interactWithAgent({...helped,lastPlayerInteractionMinute:480},"insult",511).agent;
+  expect(buildPlayerGreeting(insulted)).toContain("不愉快");
  });
  it("classifies relationship strength",()=>{
   expect(relationshipLabel(0)).toBe("初識");

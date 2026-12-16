@@ -19,7 +19,7 @@ export interface Agent {
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
   adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
-  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number;
+  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -150,6 +150,10 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
   next.agents=assignHuntingParties(next.agents);
   next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
   if(next.worldMinute%15===0){
+   const supported=resolveAiSupportRequests(next.agents,next.worldMinute);
+   if(supported)next.agents=supported;
+  }
+  if(next.worldMinute%15===0){
    const social=resolveSocialInteractions(next.agents,next.worldMinute);
    if(social)next.agents=social.agents;
   }
@@ -189,5 +193,5 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.relationships===undefined||!!a.relationships&&typeof a.relationships==="object"&&!Array.isArray(a.relationships)&&Object.entries(a.relationships).every(([id,score])=>(id==="player"||AI_AGENT_DEFINITIONS.some(d=>d.id===id))&&typeof score==="number"&&Number.isInteger(score)&&score>=-100&&score<=100))&&
    (a.lastSocialMinute===undefined||Number.isInteger(a.lastSocialMinute)&&a.lastSocialMinute>=0&&a.lastSocialMinute<1440)&&
    (a.lastDialogue===undefined||typeof a.lastDialogue==="string")&&
-   (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440));
+   (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440)&&\n   (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440));
 }

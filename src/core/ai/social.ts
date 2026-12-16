@@ -54,3 +54,38 @@ export function interactWithAgent(agent:Agent,choice:PlayerInteractionChoice,min
  const updated:Agent={...agent,morale,relationships:{...(agent.relationships??{}),player:relationship},memories:[...(agent.memories??[]),memory].slice(-12),lastPlayerInteractionMinute:minute,lastDialogue:response};
  return {agent:updated,response,relationship,accepted:true};
 }
+
+export interface AiSupportEvent { agents:Agent[]; helperId:string; requesterId:string; message:string; }
+/** A trusted nearby companion may spend one supply to help a tired adventurer. */
+export function resolveAiSupportRequests(agents:readonly Agent[],minute:number):Agent[]|null {
+ const requesters=agents.filter(agent=>agent.zone==="forest"&&agent.stamina<=25)
+  .slice().sort((a,b)=>a.id.localeCompare(b.id));
+ for(const requester of requesters){
+  const requesterElapsed=(minute-(requester.lastSupportMinute??-10000)+1440)%1440;
+  if(requesterElapsed<60)continue;
+  const helpers=agents.filter(agent=>agent.id!==requester.id&&agent.zone===requester.zone&&
+   Math.abs(agent.tile.col-requester.tile.col)+Math.abs(agent.tile.row-requester.tile.row)<=2&&
+   agent.stamina>=35&&agent.supplies>0&&
+   (agent.relationships?.[requester.id]??0)>=15&&(requester.relationships?.[agent.id]??0)>=15&&
+   (minute-(agent.lastSupportMinute??-10000)+1440)%1440>=60)
+   .slice().sort((a,b)=>(b.relationships?.[requester.id]??0)-(a.relationships?.[requester.id]??0)||a.id.localeCompare(b.id));
+  const helper=helpers[0];
+  if(!helper)continue;
+  const message=helper.name+" 支援了疲憊的 "+requester.name+"，分享補給並鼓舞士氣。";
+  return agents.map(agent=>{
+   if(agent.id===helper.id)return {...agent,supplies:Math.max(0,agent.supplies-1),stamina:Math.max(0,agent.stamina-2),morale:Math.min(100,agent.morale+2),lastSupportMinute:minute,memories:[...(agent.memories??[]),message].slice(-12)};
+   if(agent.id===requester.id)return {...agent,stamina:Math.min(100,agent.stamina+12),morale:Math.min(100,agent.morale+4),lastSupportMinute:minute,relationships:{...(agent.relationships??{}),[helper.id]:Math.min(100,(agent.relationships?.[helper.id]??0)+2)},memories:[...(agent.memories??[]),message].slice(-12)};
+   return {...agent};
+  });
+ }
+ return null;
+}
+/** Uses the latest remembered player interaction to make greetings context-aware. */
+export function buildPlayerGreeting(agent:Agent):string {
+ const memory=[...(agent.memories??[])].reverse().find(item=>item.includes("你選擇"));
+ if(!memory)return agent.name+"：「"+agent.persona+"。很高興見到你，冒險者。」";
+ if(memory.includes("提供協助"))return agent.name+"：「上次你願意伸出援手，我一直記在心裡。今天有什麼需要嗎？」";
+ if(memory.includes("給予稱讚"))return agent.name+"：「謝謝你上次的鼓勵，我仍記得那份肯定。」";
+ if(memory.includes("出言不遜"))return agent.name+"：「上次的不愉快我還記得，希望今天我們能好好談談。」";
+ return agent.name+"：「又見面了。上次聊到的事，我還記得。」";
+}
