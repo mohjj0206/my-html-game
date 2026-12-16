@@ -1,7 +1,7 @@
 /** Pure world rules: no Phaser, Electron, browser or cloud dependencies. */
 export const TILE_HALF_WIDTH = 24;
 export const TILE_HALF_HEIGHT = 12;
-export const WORLD_ORIGIN_X = 480;
+export const WORLD_ORIGIN_X = 432;
 export const WORLD_ORIGIN_Y = 58;
 
 export const VILLAGE_MAP = [
