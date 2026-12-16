@@ -39,7 +39,7 @@ describe("player and AI companion party",()=>{
   it("chooses a free adjacent walkable follow tile and rejects fully blocked surroundings",()=>{
     const target=findPlayerCompanionFollowTile(player);
     expect(target).not.toBeNull();
-    const blocked=[{col:11,row:9},{col:9,row:9},{col:10,row:10},{col:10,row:8}];
+    const blocked=[{col:11,row:10},{col:9,row:10},{col:11,row:8},{col:9,row:8}];
     expect(findPlayerCompanionFollowTile(player,blocked)).toBeNull();
     expect(target).toBeTruthy();
   });
