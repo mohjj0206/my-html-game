@@ -420,7 +420,7 @@ export class ForestScene extends Phaser.Scene {
       this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:450,onComplete:()=>label.destroy()});
     }
     this.nextAttackAt = time + this.attackCooldown;
-    if (result.defeated) this.resolveVictory();
+    if (this.monsterState.hp <= 0) this.resolveVictory();
     this.refreshHud();
   }
 
