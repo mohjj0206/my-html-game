@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCharacter } from "../../src/core/character/character";
 import { acceptForestPatrol, createQuestJournal } from "../../src/core/quests/quests";
 import { createGameSave, parseGameSave, SAVE_VERSION } from "../../src/core/save/save";
-import { inviteAgentToPlayerParty } from "../../src/core/ai/playerParty";
+import { inviteAgentToPlayerParty, type PlayerPartyState } from "../../src/core/ai/playerParty";
 
 describe("versioned game save", () => {
   it("round-trips character, equipment, inventory and quest progress", () => {
@@ -36,6 +36,13 @@ describe("versioned game save", () => {
     expect(loaded?.playerParty?.memberIds).toEqual([agent.id]);
     expect(loaded?.aiWorld.agents.find(item=>item.id===agent.id)?.companionHp).toBe(92);
     expect(invited.accepted).toBe(true);
+  });
+
+  it("copies the party roster array so saved data cannot mutate live party state",()=>{
+    const party:PlayerPartyState={memberId:"aria",memberIds:["aria","borin"],joinedAt:500,lastInviteAt:510};
+    const save=createGameSave(createCharacter(),createQuestJournal(),123,undefined,party);
+    save.playerParty?.memberIds.push("celeste");
+    expect(party.memberIds).toEqual(["aria","borin"]);
   });
 
   it("rejects malformed, incomplete and unsupported future saves", () => {
