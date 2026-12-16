@@ -62,3 +62,26 @@ export function isValidPlayerParty(value:unknown,world:{agents:readonly Agent[]}
   Number.isInteger(party.joinedAt)&&party.joinedAt!>=0&&party.joinedAt!<1440&&
   Number.isInteger(party.lastInviteAt)&&party.lastInviteAt!>=0&&party.lastInviteAt!<1440;
 }
+
+
+/** Role-aware formation: warrior faces the threat; mage and ranger hold the rear line. */
+export function findPlayerPartyFormationTile(classId:Agent["classId"],player:PlayerPartyPosition,threat:TilePoint,occupied:readonly TilePoint[]=[]):TilePoint|null{
+ const dx=Math.sign(threat.col-player.tile.col)||1;
+ const dy=Math.sign(threat.row-player.tile.row);
+ const forward:TilePoint[]=[
+  {col:player.tile.col+dx,row:player.tile.row},
+  {col:player.tile.col,row:player.tile.row+(dy||1)},
+  {col:player.tile.col,row:player.tile.row-(dy||1)},
+  {col:player.tile.col-dx,row:player.tile.row}
+ ];
+ const rear:TilePoint[]=[
+  {col:player.tile.col-dx,row:player.tile.row},
+  {col:player.tile.col,row:player.tile.row-(dy||1)},
+  {col:player.tile.col,row:player.tile.row+(dy||1)},
+  {col:player.tile.col+dx,row:player.tile.row}
+ ];
+ const blocked=new Set(occupied.map(tile=>tile.col+","+tile.row));
+ const walkable=player.zone==="forest"?isForestWalkable:isWalkable;
+ const candidates=classId==="warrior"?[...forward,...rear]:[...rear,...forward];
+ return candidates.find(tile=>walkable(tile.col,tile.row)&&!blocked.has(tile.col+","+tile.row))??null;
+}

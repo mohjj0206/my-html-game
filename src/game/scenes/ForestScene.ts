@@ -8,8 +8,8 @@ import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type Qu
 import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
-import { findPlayerCompanionFollowTile, type PlayerPartyState } from "../../core/ai/playerParty";
-import { resolveCompanionGuard, resolveCompanionOffense } from "../../core/ai/companionCombat";
+import { findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
+import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard } from "../../core/ai/companionCombat";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -375,7 +375,7 @@ export class ForestScene extends Phaser.Scene {
     const ids=new Set(this.playerParty.memberIds),updates=new Map<string,TilePoint>();
     for(const agent of this.aiWorld.agents.filter(item=>ids.has(item.id)&&item.zone==="forest")){
       const occupied=[...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="forest").map(item=>updates.get(item.id)??item.tile),this.playerTile,this.monsterTile];
-      const target=findPlayerCompanionFollowTile({zone:"forest",tile:this.playerTile},occupied);
+      const target=findPlayerPartyFormationTile(agent.classId,{zone:"forest",tile:this.playerTile},this.monsterTile,occupied);
       if(!target)continue;
       const path=findPath(agent.tile,target,isForestWalkable,new Set(occupied.map(keyOf)));
       if(path.length)updates.set(agent.id,path[0]);
@@ -407,7 +407,7 @@ export class ForestScene extends Phaser.Scene {
     this.monsterState = result.monster;
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
-    const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"):[];
+    const companions=this.playerParty?orderCompanionsForAction(this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"),this.character.hp/this.character.maxHp):[];
     if(result.damage>0&&companions.length&&this.monsterState.hp>0){
       const updated=new Map<string,Agent>();
       for(const companion of companions){
@@ -434,7 +434,7 @@ export class ForestScene extends Phaser.Scene {
     if (decision.behavior === "attack") {
       const result = monsterAttack(this.character, this.monsterState);
       const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"):[];
-      const guarder=companions.find(agent=>agent.classId==="warrior"&&(agent.companionHp??0)>0&&agent.stamina>0&&distance(agent.tile,this.playerTile)<=2);
+      const guarder=selectCompanionGuard(companions,this.playerTile);
       let actualDamage=result.damage;
       if(guarder){
         const guard=resolveCompanionGuard(guarder,this.character,result.damage,guarder.tile,this.playerTile,this.aiWorld.worldMinute);

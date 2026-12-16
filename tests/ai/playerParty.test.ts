@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {createAiWorld,isValidAiWorld} from "../../src/core/ai/agents";
-import {findPlayerCompanionFollowTile,inviteAgentToPlayerParty,dismissPlayerParty,isValidPlayerParty,PLAYER_PARTY_LIMIT,type PlayerPartyState} from "../../src/core/ai/playerParty";
+import {findPlayerCompanionFollowTile,findPlayerPartyFormationTile,inviteAgentToPlayerParty,dismissPlayerParty,isValidPlayerParty,PLAYER_PARTY_LIMIT,type PlayerPartyState} from "../../src/core/ai/playerParty";
 import {createCharacter} from "../../src/core/character/character";
 import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
@@ -55,6 +55,16 @@ describe("player and AI companion party",()=>{
   expect(findPlayerCompanionFollowTile(player)).not.toBeNull();
   const blocked=[{col:11,row:10},{col:9,row:10},{col:11,row:8},{col:9,row:8},{col:11,row:9},{col:9,row:9},{col:10,row:10},{col:10,row:8}];
   expect(findPlayerCompanionFollowTile(player,blocked)).toBeNull();
+ });
+ it("places warriors on the threat-facing side and ranged classes behind the player",()=>{
+  const occupied=[{col:11,row:9}];
+  const warrior=findPlayerPartyFormationTile("warrior",player,{col:13,row:9},occupied);
+  const mage=findPlayerPartyFormationTile("mage",player,{col:13,row:9},occupied);
+  const ranger=findPlayerPartyFormationTile("ranger",player,{col:13,row:9},occupied);
+  expect(warrior).toEqual({col:10,row:8});
+  expect(mage).toEqual({col:9,row:9});
+  expect(ranger).toEqual({col:9,row:9});
+  expect(warrior).not.toEqual(mage);
  });
  it("validates and persists a multi-member party in version-four saves",()=>{
   let state:PlayerPartyState|null=null;

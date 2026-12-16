@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {createAiWorld,isValidAiWorld} from "../../src/core/ai/agents";
-import {resolveCompanionGuard,resolveCompanionOffense,initializeCompanionResources,recoverCompanionResources} from "../../src/core/ai/companionCombat";
+import {orderCompanionsForAction,selectCompanionGuard,resolveCompanionGuard,resolveCompanionOffense,initializeCompanionResources,recoverCompanionResources} from "../../src/core/ai/companionCombat";
 import {createCharacter} from "../../src/core/character/character";
 import {createMonster} from "../../src/core/combat/monsters";
 
@@ -64,6 +64,26 @@ describe("class-role player companions",()=>{
     expect(resolveCompanionOffense(exhausted,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
     const emptyMage={...initializeCompanionResources({...base,classId:"mage"}),companionMp:0};
     expect(resolveCompanionOffense(emptyMage,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
+  });
+  it("prioritizes emergency mage healing, then frontline and ranged actions",()=>{
+    const mage={...initializeCompanionResources({...base,id:"mage",classId:"mage"})};
+    const ranger={...initializeCompanionResources({...base,id:"ranger",classId:"ranger"})};
+    const warrior={...initializeCompanionResources({...base,id:"warrior",classId:"warrior"})};
+    expect(orderCompanionsForAction([ranger,warrior,mage],0.5).map(a=>a.id)).toEqual(["mage","warrior","ranger"]);
+    expect(orderCompanionsForAction([mage,ranger,warrior],1).map(a=>a.id)).toEqual(["warrior","ranger","mage"]);
+  });
+  it("selects only one eligible frontline guard and prefers the healthiest warrior",()=>{
+    const fragile={...initializeCompanionResources({...base,id:"fragile",classId:"warrior"}),companionHp:15};
+    const healthy={...initializeCompanionResources({...base,id:"healthy",classId:"warrior"}),companionHp:100};
+    const far={...healthy,id:"far",tile:{col:1,row:1}};
+    expect(selectCompanionGuard([fragile,far,healthy],playerTile)?.id).toBe("healthy");
+    expect(selectCompanionGuard([fragile,far],playerTile)?.id).toBe("fragile");
+  });
+  it("revives a companion when the 15-minute world tick passes the deadline",()=>{
+    const downed={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:0,companionMp:0,companionDownUntilMinute:130};
+    const revived=recoverCompanionResources(downed,135);
+    expect(revived.companionHp).toBe(30);
+    expect(revived.companionDownUntilMinute).toBeUndefined();
   });
   it("knocks a warrior unconscious when guard damage depletes companion HP",()=>{
     const fragile={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:5};

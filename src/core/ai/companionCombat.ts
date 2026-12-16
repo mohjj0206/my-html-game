@@ -62,8 +62,8 @@ export function recoverCompanionResources(agent:Agent,minute=0):Agent {
   const mp=agent.companionMp??maxMp(agent.classId);
   if(hp<=0){
     if(agent.companionDownUntilMinute===undefined)return agent;
-    const remaining=(agent.companionDownUntilMinute-minute+1440)%1440;
-    if(remaining>0)return agent;
+    const overdue=(minute-agent.companionDownUntilMinute+1440)%1440;
+    if(overdue>720)return agent;
     const revivedHp=Math.max(1,Math.ceil(maxHp(agent.classId)*0.25));
     const revivedMp=Math.ceil(maxMp(agent.classId)*0.2);
     const {companionDownUntilMinute:_,...standing}=agent;
@@ -71,4 +71,21 @@ export function recoverCompanionResources(agent:Agent,minute=0):Agent {
       memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命與魔力尚未完全恢復。"].slice(-12)};
   }
   return {...agent,companionHp:clamp(hp+2,0,maxHp(agent.classId)),companionMp:clamp(mp+4,0,maxMp(agent.classId))};
+}
+
+/** Order party actions so emergency healing resolves before damage can end the encounter. */
+export function orderCompanionsForAction(agents:readonly Agent[],playerHpRatio:number):Agent[]{
+  const priority=(agent:Agent)=>{
+    if(playerHpRatio<=0.65&&agent.classId==="mage")return 0;
+    if(agent.classId==="warrior")return 1;
+    if(agent.classId==="ranger")return 2;
+    return 3;
+  };
+  return [...agents].sort((a,b)=>priority(a)-priority(b)||a.id.localeCompare(b.id));
+}
+
+/** Pick one healthy frontline warrior; prefer the healthiest defender to avoid repeated knockouts. */
+export function selectCompanionGuard(agents:readonly Agent[],playerTile:TilePoint):Agent|undefined{
+  return agents.filter(agent=>agent.classId==="warrior"&&(agent.companionHp??0)>0&&agent.stamina>0&&distance(agent.tile,playerTile)<=2)
+    .sort((a,b)=>((b.companionHp??0)/maxHp(b.classId))-((a.companionHp??0)/maxHp(a.classId))||b.stamina-a.stamina||a.id.localeCompare(b.id))[0];
 }
