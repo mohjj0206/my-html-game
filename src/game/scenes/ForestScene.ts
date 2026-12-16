@@ -61,7 +61,7 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("questJournal", this.questJournal);
     this.aiWorld = (this.registry.get("aiWorld") as AiWorldState | undefined) ?? createAiWorld();
     this.playerParty = (this.registry.get("playerParty") as PlayerPartyState | null | undefined) ?? null;
-    if(this.playerParty){this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===this.playerParty?.memberId?{...agent,zone:"forest" as const,tile:{col:9,row:8},activity:"explore" as const,state:"traveling" as const}:agent)};}
+    if(this.playerParty){const ids=new Set(this.playerParty.memberIds);this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>ids.has(agent.id)?{...agent,zone:"forest" as const,tile:{col:9,row:8},activity:"explore" as const,state:"traveling" as const}:agent)};}
     this.registry.set("aiWorld", this.aiWorld);
     this.playerTile = { ...FOREST_START };
     this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
@@ -365,25 +365,23 @@ export class ForestScene extends Phaser.Scene {
 
   private movePartyMemberToZone(zone:"village"|"forest"):void{
     if(!this.playerParty)return;
-    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId);
-    if(!agent)return;
-    const tile=zone==="forest"?{col:9,row:8}:{col:9,row:8};
-    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,zone,tile,activity:"social" as const,state:"idle" as const}:item)};
+    const ids=new Set(this.playerParty.memberIds);
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>ids.has(item.id)?{...item,zone,tile:{col:9,row:8},activity:"social" as const,state:"idle" as const}:item)};
     this.registry.set("aiWorld",this.aiWorld);
   }
 
   private updatePartyFollow():void{
     if(!this.playerParty)return;
-    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId&&item.zone==="forest");
-    if(!agent)return;
-    const occupied=[...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="forest").map(item=>item.tile),this.playerTile,this.monsterTile];
-    const target=findPlayerCompanionFollowTile({zone:"forest",tile:this.playerTile},occupied);
-    if(!target)return;
-    const blocked=new Set(occupied.map(keyOf));
-    const path=findPath(agent.tile,target,isForestWalkable,blocked);
-    if(!path.length)return;
-    const next=path[0];
-    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,tile:next}:item)};
+    const ids=new Set(this.playerParty.memberIds),updates=new Map<string,TilePoint>();
+    for(const agent of this.aiWorld.agents.filter(item=>ids.has(item.id)&&item.zone==="forest")){
+      const occupied=[...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="forest").map(item=>updates.get(item.id)??item.tile),this.playerTile,this.monsterTile];
+      const target=findPlayerCompanionFollowTile({zone:"forest",tile:this.playerTile},occupied);
+      if(!target)continue;
+      const path=findPath(agent.tile,target,isForestWalkable,new Set(occupied.map(keyOf)));
+      if(path.length)updates.set(agent.id,path[0]);
+    }
+    if(!updates.size)return;
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>updates.has(item.id)?{...item,tile:updates.get(item.id)!}:item)};
     this.syncAiActors();
   }
 
@@ -409,17 +407,20 @@ export class ForestScene extends Phaser.Scene {
     this.monsterState = result.monster;
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
-    const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
-    if(result.damage>0&&companion&&this.monsterState.hp>0){
-      const support=resolveCompanionOffense(companion,this.character,this.monsterState,companion.tile,this.playerTile,this.monsterTile,this.aiWorld.worldMinute);
-      this.character=support.player;
-      this.monsterState=support.monster;
-      this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?support.agent:agent)};
-      if(support.message){
-        this.addLog(support.message);
-        const label=this.add.text(this.monster.x,this.monster.y-38,support.kind==="heal"?"+"+support.amount+" HP":"隊友 -"+support.amount,{fontSize:"11px",color:"#a9efb0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
-        this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:450,onComplete:()=>label.destroy()});
+    const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"):[];
+    if(result.damage>0&&companions.length&&this.monsterState.hp>0){
+      const updated=new Map<string,Agent>();
+      for(const companion of companions){
+        if(this.monsterState.hp<=0)break;
+        const support=resolveCompanionOffense(companion,this.character,this.monsterState,companion.tile,this.playerTile,this.monsterTile,this.aiWorld.worldMinute);
+        this.character=support.player;this.monsterState=support.monster;updated.set(companion.id,support.agent);
+        if(support.message){
+          this.addLog(support.message);
+          const label=this.add.text(this.monster.x,this.monster.y-38,support.kind==="heal"?"+"+support.amount+" HP":companion.name+" -"+support.amount,{fontSize:"11px",color:"#a9efb0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
+          this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:450,onComplete:()=>label.destroy()});
+        }
       }
+      if(updated.size)this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>updated.get(agent.id)??agent)};
     }
     this.nextAttackAt = time + this.attackCooldown;
     if (this.monsterState.hp <= 0) this.resolveVictory();
@@ -432,13 +433,13 @@ export class ForestScene extends Phaser.Scene {
     const decision = decideMonsterBehavior(this.monsterTile, this.playerTile, this.monsterHome, this.monsterTurnCount, this.monsterState.hp, this.monsterState.maxHp);
     if (decision.behavior === "attack") {
       const result = monsterAttack(this.character, this.monsterState);
-      const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
+      const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"):[];
+      const guarder=companions.find(agent=>agent.classId==="warrior"&&(agent.companionHp??0)>0&&agent.stamina>0&&distance(agent.tile,this.playerTile)<=2);
       let actualDamage=result.damage;
-      if(companion){
-        const guard=resolveCompanionGuard(companion,this.character,result.damage,companion.tile,this.playerTile);
-        this.character=guard.player;
-        actualDamage=Math.max(0,result.damage-guard.prevented);
-        this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?guard.agent:agent)};
+      if(guarder){
+        const guard=resolveCompanionGuard(guarder,this.character,result.damage,guarder.tile,this.playerTile);
+        this.character=guard.player;actualDamage=Math.max(0,result.damage-guard.prevented);
+        this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===guarder.id?guard.agent:agent)};
         if(guard.message)this.addLog(guard.message);
       }else this.character=result.character;
       this.addLog(`${this.monsterState.name}反擊，造成 ${actualDamage} 點傷害。`);
@@ -532,8 +533,8 @@ export class ForestScene extends Phaser.Scene {
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
-    const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId):undefined;
-    const partyLine=companion?`\n隊友：${companion.name}｜${companion.classId==="warrior"?"戰士":companion.classId==="mage"?"法師":"遊俠"} HP ${companion.companionHp??0}/${companion.classId==="warrior"?120:companion.classId==="mage"?76:92} MP ${companion.companionMp??0}｜體力 ${companion.stamina}`:"\n隊伍：目前沒有隊友";
+    const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
+    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" HP "+(agent.companionHp??0)+"/"+({warrior:120,mage:76,ranger:92}[agent.classId])+" MP "+(agent.companionMp??0)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
