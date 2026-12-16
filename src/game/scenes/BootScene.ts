@@ -57,6 +57,7 @@ export class BootScene extends Phaser.Scene {
     this.questJournal = this.registry.get("questJournal") as QuestJournal;
     this.aiWorld = settleAiOffline(saved?.aiWorld ?? createAiWorld(), Date.now());
     this.playerParty = saved?.playerParty ?? null;
+    this.registry.set("playerParty",this.playerParty);
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
     this.cameras.main.setBackgroundColor("#182820");
