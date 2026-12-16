@@ -1,7 +1,7 @@
 import type { TilePoint } from "./map";
 import { findPath } from "./pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, isForestWalkable } from "./forest";
-import { createMonster, type MonsterId, type MonsterState } from "../combat/monsters";
+import type { MonsterId, MonsterState } from "../combat/monsters";
 
 const tileDistance = (a: TilePoint, b: TilePoint): number =>
   Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
