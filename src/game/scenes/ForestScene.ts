@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { changeCharacterClass, CLASS_LABELS, createCharacter, type Character, type CharacterClass } from "../../core/character/character";
-import { calculateDamage, monsterAttack, playerAttack, skillForClass, skillLabel } from "../../core/combat/combat";
+import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../core/combat/combat";
 import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
 import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
@@ -433,14 +433,16 @@ export class ForestScene extends Phaser.Scene {
     if (decision.behavior === "attack") {
       const result = monsterAttack(this.character, this.monsterState);
       const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
+      let actualDamage=result.damage;
       if(companion){
         const guard=resolveCompanionGuard(companion,this.character,result.damage,companion.tile,this.playerTile);
         this.character=guard.player;
+        actualDamage=Math.max(0,result.damage-guard.prevented);
         this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?guard.agent:agent)};
         if(guard.message)this.addLog(guard.message);
       }else this.character=result.character;
-      this.addLog(result.message);
-      this.showCombatImpact(this.player, result.damage);
+      this.addLog(`${this.monsterState.name}反擊，造成 ${actualDamage} 點傷害。`);
+      if(actualDamage>0)this.showCombatImpact(this.player, actualDamage);
       if (this.character.hp <= 0) {
         this.character = { ...this.character, hp: Math.max(1, Math.floor(this.character.maxHp * 0.5)), mp: Math.max(0, Math.floor(this.character.maxMp * 0.5)) };
         this.playerTile = { ...FOREST_START };
@@ -530,14 +532,14 @@ export class ForestScene extends Phaser.Scene {
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
+    const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId):undefined;
+    const partyLine=companion?`\n隊友：${companion.name}｜${companion.classId==="warrior"?"戰士":companion.classId==="mage"?"法師":"遊俠"} HP ${companion.companionHp??0}/${companion.classId==="warrior"?120:companion.classId==="mage"?76:92} MP ${companion.companionMp??0}｜體力 ${companion.stamina}`:"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
       `EXP ${this.character.xp}/${this.character.xpToNext}　金幣 ${this.character.gold}\n` +
       `技能：${skillLabel(skill)}${partyLine}`
     );
-    const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId):undefined;
-    const partyLine=companion?`\n隊友：${companion.name}｜${companion.classId==="warrior"?"戰士":companion.classId==="mage"?"法師":"遊俠"} HP ${companion.companionHp??0}/${companion.classId==="warrior"?120:companion.classId==="mage"?76:92} MP ${companion.companionMp??0}｜體力 ${companion.stamina}`:"\n隊伍：目前沒有隊友";
     const weapon = this.character.equipment.weapon ?? "無";
     const armor = this.character.equipment.armor ?? "無";
     this.inventoryText.setVisible(this.inventoryOpen);
