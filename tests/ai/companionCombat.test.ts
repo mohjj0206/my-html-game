@@ -55,6 +55,10 @@ describe("class-role player companions",()=>{
     expect(result.prevented).toBe(0);
     expect(result.player.hp).toBe(70);
   });
+  it("does not let a defeated companion continue attacking",()=>{
+    const defeated={...initializeCompanionResources({...base,classId:"ranger",stamina:80}),companionHp:0};
+    expect(resolveCompanionOffense(defeated,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
+  });
   it("does not act when a companion is exhausted or a mage has no mana",()=>{
     const exhausted=initializeCompanionResources({...base,classId:"ranger",stamina:0});
     expect(resolveCompanionOffense(exhausted,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
