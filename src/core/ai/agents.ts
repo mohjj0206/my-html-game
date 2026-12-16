@@ -164,8 +164,15 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
   });
   next.agents=assignHuntingParties(next.agents);
   next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
+  // Check unconscious companions every simulated minute so the 30-minute
+  // revival deadline is honored exactly; living HP/MP regeneration stays on
+  // the existing 15-minute cadence.
+  next.agents=next.agents.map(agent=>{
+   const isDowned=agent.companionHp!==undefined&&agent.companionHp<=0;
+   const isResourceTick=next.worldMinute%15===0&&(agent.companionHp!==undefined||agent.companionMp!==undefined);
+   return isDowned||isResourceTick?recoverCompanionResources(agent,next.worldMinute):agent;
+  });
   if(next.worldMinute%15===0){
-   next.agents=next.agents.map(agent=>agent.companionHp!==undefined||agent.companionMp!==undefined?recoverCompanionResources(agent,next.worldMinute):agent);
    const supported=resolveAiSupportRequests(next.agents,next.worldMinute);
    if(supported)next.agents=supported;
   }
