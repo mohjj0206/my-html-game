@@ -248,7 +248,7 @@ export class BootScene extends Phaser.Scene {
     this.nextAiTickAt = time + 5000;
     const before=this.aiWorld;
     this.aiWorld = stepAiWorld(this.aiWorld, 1);
-    if(this.playerParty){const companion=before.agents.find(agent=>agent.id===this.playerParty?.memberId);if(companion)this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?{...agent,zone:"village" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent)};}
+    if(this.playerParty){const ids=new Set(this.playerParty.memberIds),companions=before.agents.filter(agent=>ids.has(agent.id));this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>{const companion=companions.find(item=>item.id===agent.id);return companion?{...agent,zone:"village" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent;})};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
