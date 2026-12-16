@@ -76,7 +76,7 @@ describe("AI autonomous adventures",()=>{
   it("uses monster temperament and accumulated threat to select different targets",()=>{
     const world=createAiWorld(0);
     const first={agent:world.agents[0],character:{...createCharacter("ranger"),hp:80},threat:10};
-    const second={agent:world.agents[1],character:{...createCharacter("warrior"),hp:100},threat:35};
+    const second={agent:world.agents[1],character:{...createCharacter("warrior"),hp:125},threat:35};
     expect(choosePartyMonsterTarget([first,second],"wolf")?.agent.id).toBe(second.agent.id);
     expect(choosePartyMonsterTarget([first,second],"slime")?.agent.id).toBe(first.agent.id);
   });
