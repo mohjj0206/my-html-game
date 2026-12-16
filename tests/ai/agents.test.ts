@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {AI_AGENT_DEFINITIONS,chooseAgentActivity,createAiWorld,isValidAiWorld,settleAiOffline,stepAiWorld} from "../../src/core/ai/agents";
+import {AI_AGENT_DEFINITIONS,chooseAgentActivity,createAiWorld,isValidAiWorld,partyFormationTarget,settleAiOffline,stepAiWorld} from "../../src/core/ai/agents";
 import {createCharacter} from "../../src/core/character/character";
 import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
@@ -53,6 +53,17 @@ describe("autonomous adventurer simulation",()=>{
   expect(isValidAiWorld(legacy)).toBe(true);
   const next=stepAiWorld(legacy,1);
   expect(next.agents.every(a=>a.lastActionAt<1440)).toBe(true);
+ });
+ it("keeps a hunting follower in an adjacent slot that tracks the leader's latest tile",()=>{
+  const world=createAiWorld(0);
+  const leader={...world.agents.find(agent=>agent.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8}};
+  const follower={...world.agents.find(agent=>agent.id==="borin")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:9,row:8}};
+  const first=partyFormationTarget(follower,[leader,follower]);
+  expect(first).toEqual({col:11,row:8});
+  const movedLeader={...leader,tile:{col:12,row:9}};
+  const next=partyFormationTarget(follower,[movedLeader,follower]);
+  expect(next).toEqual({col:13,row:9});
+  expect(partyFormationTarget(leader,[leader,follower])).toBeNull();
  });
  it("switches monster behavior between patrol, chase, attack and retreat",()=>{
   const home={col:12,row:8};

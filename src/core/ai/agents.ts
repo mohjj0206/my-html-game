@@ -80,8 +80,24 @@ function targetFor(agent:Agent,activity:AgentActivity):{zone:"village"|"forest";
  const isFollower=members.length===2&&agent.id===members[1];
  return {zone:"forest",tile:{col:leaderCol+(isFollower?1:0),row:leaderRow}};
 }
+export function partyFormationTarget(agent:Agent,agents:readonly Agent[]):TilePoint|null{
+ if(!agent.partyId)return null;
+ const members=agent.partyId.split("-").slice(1);
+ if(members.length!==2||agent.id!==members[1])return null;
+ const leader=agents.find(other=>other.id===members[0]&&other.partyId===agent.partyId&&other.zone==="forest");
+ if(!leader)return null;
+ const occupied=new Set(agents.filter(other=>other.id!==agent.id&&other.zone==="forest").map(other=>keyOf(other.tile)));
+ const candidates:TilePoint[]=[
+  {col:leader.tile.col+1,row:leader.tile.row},
+  {col:leader.tile.col-1,row:leader.tile.row},
+  {col:leader.tile.col,row:leader.tile.row+1},
+  {col:leader.tile.col,row:leader.tile.row-1}
+ ];
+ return candidates.find(tile=>isForestWalkable(tile.col,tile.row)&&!occupied.has(keyOf(tile)))??null;
+}
 function moveAgent(agent:Agent,activity:AgentActivity,all:readonly Agent[]):Agent{
- const target=targetFor(agent,activity);
+ const formation=activity==="hunt"?partyFormationTarget(agent,all):null;
+ const target=formation?{zone:"forest" as const,tile:formation}:targetFor(agent,activity);
  const next={...agent,tile:{...agent.tile},preferred:[...agent.preferred]};
  if(next.zone!==target.zone){
   next.zone=target.zone;
