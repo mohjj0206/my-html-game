@@ -42,7 +42,7 @@ describe("player and AI companion party",()=>{
   expect(inviteAgentToPlayerParty(first.agent,player,510,null).reason).toContain("時間考慮");
  });
  it("dismisses one selected member while retaining the rest of the party",()=>{
-  let state=null;
+  let state:PlayerPartyState|null=null;
   for(let i=0;i<3;i++)state=inviteAgentToPlayerParty(trusted(i),player,500+i,state).state;
   const dismissed=dismissPlayerParty(state,{...trusted(1),companionHp:76,companionMp:90},530);
   expect(dismissed.accepted).toBe(true);
@@ -57,7 +57,7 @@ describe("player and AI companion party",()=>{
   expect(findPlayerCompanionFollowTile(player,blocked)).toBeNull();
  });
  it("validates and persists a multi-member party in version-four saves",()=>{
-  let state=null;
+  let state:PlayerPartyState|null=null;
   for(let i=0;i<3;i++)state=inviteAgentToPlayerParty(trusted(i),player,500+i,state).state;
   expect(isValidPlayerParty(state,world)).toBe(true);
   expect(isValidPlayerParty({...state,memberIds:[...state!.memberIds,"unknown"]},world)).toBe(false);
