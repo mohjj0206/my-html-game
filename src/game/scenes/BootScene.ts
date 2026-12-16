@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { createCharacter } from "../../core/character/character";
+import { agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState } from "../../core/ai/agents";
 import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
 import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
@@ -31,6 +32,9 @@ export class BootScene extends Phaser.Scene {
   private forestKey!: Phaser.Input.Keyboard.Key;
   private residents: ResidentActor[] = [];
   private questJournal!: QuestJournal;
+  private aiWorld!: AiWorldState;
+  private aiPanel!: Phaser.GameObjects.Text;
+  private nextAiTickAt = 0;
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
@@ -46,11 +50,15 @@ export class BootScene extends Phaser.Scene {
     if (!this.registry.get("playerCharacter")) this.registry.set("playerCharacter", saved?.character ?? createCharacter("warrior"));
     if (!this.registry.get("questJournal")) this.registry.set("questJournal", saved?.quests ?? createQuestJournal());
     this.questJournal = this.registry.get("questJournal") as QuestJournal;
+    this.aiWorld = settleAiOffline(saved?.aiWorld ?? createAiWorld(), Date.now());
+    this.registry.set("aiWorld", this.aiWorld);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
     this.cameras.main.setBackgroundColor("#182820");
     this.drawWorld();
     this.createResidents();
     this.createPlayer();
     this.createHud();
+    this.createAiPanel();
     this.createDialoguePanel();
     this.configureInput();
     this.cameras.main.setBounds(0, 0, 960, 540);
@@ -68,7 +76,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
-      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal);
+      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
       this.scene.start("ForestScene");
       return;
     }
@@ -79,6 +87,7 @@ export class BootScene extends Phaser.Scene {
       if (direction) this.movePlayer(direction, time);
     }
     this.updateResidents(time);
+    this.updateAiWorld(time);
   }
 
   private configureInput(): void {
@@ -200,6 +209,33 @@ export class BootScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+  }
+
+  private createAiPanel(): void {
+    this.aiPanel = this.add.text(680, 14, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#dce8d5",
+      backgroundColor: "#14231de8", padding: { x: 9, y: 8 }, lineSpacing: 4,
+      wordWrap: { width: 245 }
+    }).setScrollFactor(0).setDepth(2002);
+    this.refreshAiPanel();
+  }
+
+  private updateAiWorld(time: number): void {
+    if (time < this.nextAiTickAt) return;
+    this.nextAiTickAt = time + 5000;
+    this.aiWorld = stepAiWorld(this.aiWorld, 1);
+    this.aiWorld.lastSimulatedAt = Date.now();
+    this.registry.set("aiWorld", this.aiWorld);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
+    this.refreshAiPanel();
+  }
+
+  private refreshAiPanel(): void {
+    if (!this.aiPanel || !this.aiWorld) return;
+    const lines = this.aiWorld.agents.map(agent => `${agent.name}｜${agent.zone === "village" ? "晨曦村" : "幽暗森林"} · ${agentActivityLabel(agent.activity)} · 體力 ${agent.stamina}`);
+    const hour = String(Math.floor(this.aiWorld.worldMinute / 60)).padStart(2, "0");
+    const minute = String(this.aiWorld.worldMinute % 60).padStart(2, "0");
+    this.aiPanel.setText(`自主冒險者 ${this.aiWorld.agents.length} 名\n世界時間 ${hour}:${minute}\n${lines.join("\n")}`);
   }
 
   private createDialoguePanel(): void {

@@ -1,0 +1,305 @@
+import Phaser from "phaser";
+import { createCharacter } from "../../core/character/character";
+import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
+import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
+import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
+import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
+import { findPath } from "../../core/world/pathfinding";
+import {
+  isWalkable, tileKindAt, tileToScreen, TILE_HALF_HEIGHT,
+  TILE_HALF_WIDTH, VILLAGE_MAP, WORLD_ORIGIN_X, WORLD_ORIGIN_Y,
+  type TilePoint
+} from "../../core/world/map";
+
+interface ResidentActor {
+  definition: ResidentDefinition;
+  tile: TilePoint;
+  routeIndex: number;
+  nextMoveAt: number;
+  sprite: Phaser.GameObjects.Container;
+}
+
+const keyOf = (point: TilePoint): string => `${point.col},${point.row}`;
+
+export class BootScene extends Phaser.Scene {
+  private player!: Phaser.GameObjects.Container;
+  private playerTile: TilePoint = { col: 10, row: 8 };
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private keys!: Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key>;
+  private interactKey!: Phaser.Input.Keyboard.Key;
+  private escapeKey!: Phaser.Input.Keyboard.Key;
+  private forestKey!: Phaser.Input.Keyboard.Key;
+  private residents: ResidentActor[] = [];
+  private questJournal!: QuestJournal;
+  private dialoguePanel!: Phaser.GameObjects.Container;
+  private dialogueText!: Phaser.GameObjects.Text;
+  private promptText!: Phaser.GameObjects.Text;
+  private dialogueOpen = false;
+  private nextPlayerMoveAt = 0;
+  private readonly moveInterval = 145;
+  private readonly residentMoveInterval = 2400;
+
+  constructor() { super("BootScene"); }
+
+  create(): void {
+    const saved = loadBrowserSave();
+    if (!this.registry.get("playerCharacter")) this.registry.set("playerCharacter", saved?.character ?? createCharacter("warrior"));
+    if (!this.registry.get("questJournal")) this.registry.set("questJournal", saved?.quests ?? createQuestJournal());
+    this.questJournal = this.registry.get("questJournal") as QuestJournal;
+    this.cameras.main.setBackgroundColor("#182820");
+    this.drawWorld();
+    this.createResidents();
+    this.createPlayer();
+    this.createHud();
+    this.createDialoguePanel();
+    this.configureInput();
+    this.cameras.main.setBounds(0, 0, 960, 540);
+    this.cameras.main.setZoom(1.16);
+    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+  }
+
+  update(time: number): void {
+    if (!this.cursors || !this.keys) return;
+    if (this.dialogueOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+        this.closeDialogue();
+      }
+      return;
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
+      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal);
+      this.scene.start("ForestScene");
+      return;
+    }
+    this.updatePrompt();
+    if (Phaser.Input.Keyboard.JustDown(this.interactKey)) this.interactWithNearestResident();
+    if (time >= this.nextPlayerMoveAt) {
+      const direction = this.readDirection();
+      if (direction) this.movePlayer(direction, time);
+    }
+    this.updateResidents(time);
+  }
+
+  private configureInput(): void {
+    if (!this.input.keyboard) return;
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.keys = {
+      W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
+    };
+    this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+    this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+    this.forestKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
+  }
+
+  private readDirection(): MoveDirection | null {
+    if (this.cursors.up.isDown || this.keys.W.isDown) return "up";
+    if (this.cursors.right.isDown || this.keys.D.isDown) return "right";
+    if (this.cursors.down.isDown || this.keys.S.isDown) return "down";
+    if (this.cursors.left.isDown || this.keys.A.isDown) return "left";
+    return null;
+  }
+
+  private drawWorld(): void {
+    const graphics = this.add.graphics().setDepth(-100);
+    const tiles: TilePoint[] = [];
+    VILLAGE_MAP.forEach((line, row) => {
+      for (let col = 0; col < line.length; col += 1) tiles.push({ col, row });
+    });
+    tiles.sort((a, b) => a.col + a.row - (b.col + b.row) || a.col - b.col);
+
+    for (const tile of tiles) {
+      const center = tileToScreen(tile);
+      const kind = tileKindAt(tile.col, tile.row);
+      const colors = kind === "path" ? [0x9a8054, 0x8b7149] : kind === "tree" ? [0x244b37, 0x1e422f] : [0x527b4c, 0x466e43];
+      graphics.fillStyle((tile.col + tile.row) % 2 === 0 ? colors[0] : colors[1], 1);
+      graphics.lineStyle(1, 0x1d3528, 0.48);
+      graphics.beginPath();
+      graphics.moveTo(center.x, center.y - TILE_HALF_HEIGHT);
+      graphics.lineTo(center.x + TILE_HALF_WIDTH, center.y);
+      graphics.lineTo(center.x, center.y + TILE_HALF_HEIGHT);
+      graphics.lineTo(center.x - TILE_HALF_WIDTH, center.y);
+      graphics.closePath();
+      graphics.fillPath();
+      graphics.strokePath();
+      if (kind === "tree" && tile.col > 0 && tile.row > 0) {
+        this.addTree(center.x, center.y - 7).setDepth(center.y + 4);
+      }
+    }
+
+    const well = tileToScreen({ col: 10, row: 7 });
+    this.add.circle(well.x, well.y + 2, 10, 0x263a36).setDepth(well.y + 5);
+    this.add.circle(well.x, well.y, 7, 0x9aa99a).setDepth(well.y + 6);
+    this.add.circle(well.x, well.y - 1, 4, 0x416e79).setDepth(well.y + 7);
+    this.add.text(WORLD_ORIGIN_X - 13, WORLD_ORIGIN_Y + 95, "晨曦村", {
+      fontFamily: "Georgia, serif", fontSize: "17px", color: "#f2dfb5",
+      stroke: "#263b2d", strokeThickness: 3
+    }).setOrigin(0.5).setDepth(800);
+  }
+
+  private addTree(x: number, y: number): Phaser.GameObjects.Container {
+    const tree = this.add.container(x, y);
+    tree.add(this.add.ellipse(0, 17, 22, 8, 0x14261d, 0.42));
+    tree.add(this.add.rectangle(0, 8, 6, 17, 0x674a31));
+    tree.add(this.add.triangle(0, -5, 0, -24, -15, 5, 15, 5, 0x1c3d2d));
+    tree.add(this.add.triangle(0, -15, 0, -34, -12, -7, 12, -7, 0x315c3c));
+    tree.add(this.add.circle(-4, -17, 3, 0x527b4c, 0.75));
+    return tree;
+  }
+
+  private createResidents(): void {
+    this.residents = VILLAGE_RESIDENTS.map(definition => {
+      const point = tileToScreen(definition.start);
+      const sprite = this.add.container(point.x, point.y - 3);
+      sprite.add(this.add.ellipse(0, 10, 17, 7, 0x14231b, 0.45));
+      sprite.add(this.add.circle(0, 0, 7, definition.color).setStrokeStyle(2, 0x26382d));
+      sprite.add(this.add.circle(0, -8, 4, 0xe7c9a2));
+      sprite.add(this.add.text(0, -23, definition.name, {
+        fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f1e7d0",
+        stroke: "#1a2b20", strokeThickness: 3
+      }).setOrigin(0.5));
+      sprite.setDepth(point.y + 20);
+      return { definition, tile: { ...definition.start }, routeIndex: 0, nextMoveAt: 0, sprite };
+    });
+  }
+
+  private createPlayer(): void {
+    const point = tileToScreen(this.playerTile);
+    this.player = this.add.container(point.x, point.y - 4);
+    this.player.add(this.add.ellipse(0, 13, 20, 8, 0x101c16, 0.55));
+    this.player.add(this.add.circle(0, 0, 9, 0xe1c16f).setStrokeStyle(2, 0x4b3822));
+    this.player.add(this.add.circle(0, -10, 5, 0xf2d8b4).setStrokeStyle(1, 0x654d37));
+    this.player.add(this.add.triangle(0, 2, -7, -1, 7, -1, 0, 12, 0x547aab));
+    this.player.add(this.add.text(0, -29, "冒險者", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#fff1c8",
+      stroke: "#1a2b20", strokeThickness: 3
+    }).setOrigin(0.5));
+    this.player.setDepth(point.y + 30);
+  }
+
+  private createHud(): void {
+    const panel = this.add.graphics().setScrollFactor(0).setDepth(2000);
+    panel.fillStyle(0x14231d, 0.9);
+    panel.fillRoundedRect(14, 14, 250, 76, 8);
+    panel.lineStyle(1, 0xc5a66c, 0.55);
+    panel.strokeRoundedRect(14, 14, 250, 76, 8);
+    this.add.text(27, 23, "晨曦村 · 安全區域", {
+      fontFamily: "Georgia, serif", fontSize: "14px", color: "#ead7aa"
+    }).setScrollFactor(0).setDepth(2001);
+    this.add.text(27, 47, "Lv.1 冒險者　HP 100 / 100", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#c4d1c4"
+    }).setScrollFactor(0).setDepth(2001);
+    this.add.text(27, 66, "WASD 移動　E 交談　F 前往幽暗森林", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
+    }).setScrollFactor(0).setDepth(2001);
+
+    this.promptText = this.add.text(16, 520, "與莉亞交談接取森林委託｜F 前往幽暗森林", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
+      backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
+    }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+  }
+
+  private createDialoguePanel(): void {
+    this.dialoguePanel = this.add.container(18, 365).setScrollFactor(0).setDepth(3000).setVisible(false);
+    const background = this.add.graphics();
+    background.fillStyle(0x111d19, 0.96);
+    background.fillRoundedRect(0, 0, 460, 145, 10);
+    background.lineStyle(1, 0xc7aa6d, 0.85);
+    background.strokeRoundedRect(0, 0, 460, 145, 10);
+    const hint = this.add.text(438, 12, "E / ESC 關閉", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
+    }).setOrigin(1, 0);
+    const name = this.add.text(18, 14, "", {
+      fontFamily: "Georgia, serif", fontSize: "17px", color: "#e6ca91"
+    });
+    this.dialogueText = this.add.text(18, 48, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "13px", color: "#e4e7dc",
+      lineSpacing: 7, wordWrap: { width: 420 }
+    });
+    this.dialoguePanel.add([background, name, this.dialogueText, hint]);
+    this.dialoguePanel.setData("nameLabel", name);
+  }
+
+  private nearestResident(): ResidentActor | null {
+    const nearby = this.residents
+      .map(resident => ({
+        resident,
+        distance: Math.abs(resident.tile.col - this.playerTile.col) + Math.abs(resident.tile.row - this.playerTile.row)
+      }))
+      .filter(item => item.distance <= 4)
+      .sort((a, b) => a.distance - b.distance);
+    return nearby[0]?.resident ?? null;
+  }
+
+  private updatePrompt(): void {
+    const resident = this.nearestResident();
+    this.promptText.setText(resident
+      ? resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available"
+        ? "按 E 與莉亞接取森林清剿委託"
+        : `按 E 與 ${resident.definition.name}（${resident.definition.role}）交談`
+      : questStatusText(this.questJournal));
+  }
+
+  private interactWithNearestResident(): void {
+    const resident = this.nearestResident();
+    if (!resident) return;
+    const nameLabel = this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
+    nameLabel.setText(`${resident.definition.name} · ${resident.definition.role}`);
+    if (resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available") {
+      this.questJournal = acceptForestPatrol(this.questJournal);
+      this.registry.set("questJournal", this.questJournal);
+      const character = this.registry.get("playerCharacter");
+      saveBrowserGame(character, this.questJournal);
+      this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
+    } else {
+      this.dialogueText.setText(`${resident.definition.greeting}\n\n${questStatusText(this.questJournal)}`);
+    }
+    this.dialoguePanel.setVisible(true);
+    this.dialogueOpen = true;
+  }
+
+  private closeDialogue(): void {
+    this.dialoguePanel.setVisible(false);
+    this.dialogueOpen = false;
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal);
+  }
+
+  private movePlayer(direction: MoveDirection, time: number): void {
+    this.nextPlayerMoveAt = time + this.moveInterval;
+    const target = nextPlayerTile(this.playerTile, direction, isWalkable);
+    if (!target) return;
+    if (this.residents.some(resident => keyOf(resident.tile) === keyOf(target))) return;
+    this.playerTile = target;
+    const point = tileToScreen(target);
+    this.tweens.add({
+      targets: this.player, x: point.x, y: point.y - 4, duration: 115, ease: "Sine.Out",
+      onStart: () => this.player.setDepth(point.y + 30)
+    });
+  }
+
+  private updateResidents(time: number): void {
+    for (const resident of this.residents) {
+      if (time < resident.nextMoveAt) continue;
+      resident.nextMoveAt = time + this.residentMoveInterval;
+      const route = resident.definition.route;
+      const destination = route[(resident.routeIndex + 1) % route.length];
+      const blocked = new Set<string>([
+        keyOf(this.playerTile),
+        ...this.residents.filter(other => other !== resident).map(other => keyOf(other.tile))
+      ]);
+      const path = findPath(resident.tile, destination, isWalkable, blocked);
+      const next = path[0];
+      if (!next) continue;
+      resident.tile = next;
+      if (keyOf(next) === keyOf(destination)) resident.routeIndex = (resident.routeIndex + 1) % route.length;
+      const point = tileToScreen(next);
+      this.tweens.add({
+        targets: resident.sprite, x: point.x, y: point.y - 3, duration: 430, ease: "Sine.InOut",
+        onStart: () => resident.sprite.setDepth(point.y + 20)
+      });
+    }
+  }
+}
