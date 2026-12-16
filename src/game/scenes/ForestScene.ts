@@ -624,7 +624,6 @@ export class ForestScene extends Phaser.Scene {
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
-    const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
     const partyStatuses=getPartyMemberStatuses(this.aiWorld.agents,this.playerParty);
     const companions=partyStatuses.map(status=>status.agent);
     const partyLine=partyStatuses.length?"\\n隊伍 "+partyStatuses.length+"/3："+partyStatuses.map(status=>status.agent.name+(status.agent.id===this.selectedPartyMemberId?"★":"")+"("+({warrior:"戰",mage:"法",ranger:"遊"}[status.agent.classId])+" Lv."+(status.agent.adventureLevel??1)+" HP "+status.hp+"/"+status.maxHp+(status.downed?"昏迷":"")+" MP "+status.mp+"/"+status.maxMp+" 戰術 "+companionTacticLabel(status.tactic)+" 裝備 "+(status.agent.equipment?.weapon??"無")+"/"+(status.agent.equipment?.armor??"無")+" 體 "+status.stamina+")").join("｜"):"\\n隊伍：目前沒有隊友";
