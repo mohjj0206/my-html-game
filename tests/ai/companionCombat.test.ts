@@ -56,7 +56,7 @@ describe("class-role player companions",()=>{
   });
   it("validates companion combat values in persisted AI state",()=>{
     const world=createAiWorld(0);
-    world.agents[0]={...initializeCompanionResources(world.agents[0]),companionHp:76,companionMp:90};
+    world.agents[0]={...initializeCompanionResources({...world.agents[0],classId:"mage"}),companionHp:76,companionMp:90};
     expect(isValidAiWorld(world)).toBe(true);
     world.agents[0]={...world.agents[0],companionHp:999};
     expect(isValidAiWorld(world)).toBe(false);
