@@ -326,6 +326,7 @@ export class ForestScene extends Phaser.Scene {
         if(!actor?.sprite?.active)return;
         const sprite=actor.sprite;
         const damage=event.match(/造成\s+(\d+)\s+傷害/)?.[1];
+        const healing=event.match(/恢復\s+(\d+)\s+HP\s+給(.+)。/);
         if(attacker){
           this.tweens.add({targets:sprite,x:sprite.x+(centerX-sprite.x)*0.28,y:sprite.y+(centerY-sprite.y)*0.28,duration:105,yoyo:true,ease:"Quad.Out"});
           target.setAlpha(0.55);this.time.delayedCall(100,()=>target.active&&target.setAlpha(1));
@@ -335,6 +336,11 @@ export class ForestScene extends Phaser.Scene {
         if(damage){
           const label=this.add.text(attacker?centerX:sprite.x,attacker?centerY-22:sprite.y-28,"-"+damage,{fontSize:"12px",color:"#ffe4a5",stroke:"#38251d",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
           this.tweens.add({targets:label,y:label.y-20,alpha:0,duration:420,onComplete:()=>label.destroy()});
+        }
+        if(healing){
+          const recipient=actors.find(item=>item.member.name===healing[2]);
+          const label=this.add.text(recipient?.sprite?.x??sprite.x,(recipient?.sprite?.y??sprite.y)-30,"+"+healing[1]+" HP",{fontSize:"11px",color:"#a9efb0",stroke:"#18321e",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
+          this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:520,onComplete:()=>label.destroy()});
         }
       });
     });

@@ -64,10 +64,10 @@ describe("AI autonomous adventures",()=>{
     const mageAgent=world.agents.find(agent=>agent.classId==="mage")!;
     const warriorAgent=world.agents.find(agent=>agent.classId==="warrior")!;
     const mage={agent:mageAgent,character:{...createCharacter("mage"),mp:40},threat:0};
-    const warrior={agent:warriorAgent,character:{...createCharacter("warrior"),hp:20},threat:12};
+    const warrior={agent:warriorAgent,character:{...createCharacter("warrior"),hp:30},threat:12};
     const healed=supportHeal(mage,warrior);
     expect(healed).toBeGreaterThan(0);
-    expect(warrior.character.hp).toBeGreaterThan(20);
+    expect(warrior.character.hp).toBeGreaterThan(30);
     expect(mage.character.mp).toBe(22);
     expect(supportHeal(mage,warrior)).toBe(0);
   });
