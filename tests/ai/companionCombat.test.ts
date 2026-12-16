@@ -150,6 +150,11 @@ describe("class-role player companions",()=>{
     expect(selectCompanionGuard([fragile,far,healthy],playerTile)?.id).toBe("healthy");
     expect(selectCompanionGuard([fragile,far],playerTile)?.id).toBe("fragile");
   });
+  it("prioritizes a defensive warrior as the frontline guard over a healthier aggressive warrior",()=>{
+    const defensive={...initializeCompanionResources({...base,id:"defensive",classId:"warrior",tile:near,combatTactic:"defensive"}),companionHp:35};
+    const aggressive={...initializeCompanionResources({...base,id:"aggressive",classId:"warrior",tile:near,combatTactic:"aggressive"}),companionHp:110};
+    expect(selectCompanionGuard([aggressive,defensive],playerTile)?.id).toBe("defensive");
+  });
   it("revives a companion when the 15-minute world tick passes the deadline",()=>{
     const downed={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:0,companionMp:0,companionDownUntilMinute:130};
     const revived=recoverCompanionResources(downed,135);

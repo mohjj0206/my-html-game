@@ -106,5 +106,5 @@ export function orderCompanionsForAction(agents:readonly Agent[],playerHpRatio:n
 /** Pick one healthy frontline warrior; prefer the healthiest defender to avoid repeated knockouts. */
 export function selectCompanionGuard(agents:readonly Agent[],playerTile:TilePoint):Agent|undefined{
   return agents.filter(agent=>agent.classId==="warrior"&&(agent.companionHp??0)>0&&agent.stamina>0&&distance(agent.tile,playerTile)<=2)
-    .sort((a,b)=>((b.companionHp??0)/companionMaxHp(b))-((a.companionHp??0)/companionMaxHp(a))||b.stamina-a.stamina||a.id.localeCompare(b.id))[0];
+    .sort((a,b)=>(Number(b.combatTactic==="defensive")-Number(a.combatTactic==="defensive"))||((b.companionHp??0)/companionMaxHp(b))-((a.companionHp??0)/companionMaxHp(a))||b.stamina-a.stamina||a.id.localeCompare(b.id))[0];
 }
