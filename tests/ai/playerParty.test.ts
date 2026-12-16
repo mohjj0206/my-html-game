@@ -60,6 +60,7 @@ describe("player and AI companion party",()=>{
   let state:PlayerPartyState|null=null;
   for(let i=0;i<3;i++)state=inviteAgentToPlayerParty(trusted(i),player,500+i,state).state;
   expect(isValidPlayerParty(state,world)).toBe(true);
+  expect(isValidPlayerParty({memberId:state!.memberId,joinedAt:state!.joinedAt,lastInviteAt:state!.lastInviteAt},world)).toBe(false);
   expect(isValidPlayerParty({...state,memberIds:[...state!.memberIds,"unknown"]},world)).toBe(false);
   const save=createGameSave(createCharacter(),createQuestJournal(),1234,world,state);
   expect(save.version).toBe(SAVE_VERSION);
