@@ -284,13 +284,13 @@ export class ForestScene extends Phaser.Scene {
         sprite.add(this.add.circle(0, 0, 7, color).setStrokeStyle(2, 0x25382d));
         sprite.add(this.add.circle(0, -8, 4, 0xe7c9a2));
         sprite.add(this.add.text(0, -23, agent.name, {fontFamily:"Arial, sans-serif",fontSize:"9px",color:"#f1e7d0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5));
-        const partyMarker=this.add.text(10,-15,"隊",{fontFamily:"Arial, sans-serif",fontSize:"8px",color:"#f6d88d",stroke:"#17251d",strokeThickness:2}).setOrigin(0.5).setVisible(Boolean(agent.partyId));
+        const partyMarker=this.add.text(10,-15,"隊",{fontFamily:"Arial, sans-serif",fontSize:"8px",color:"#f6d88d",stroke:"#17251d",strokeThickness:2}).setOrigin(0.5).setVisible(Boolean(agent.partyId)||Boolean(this.playerParty?.memberIds.includes(agent.id)));
         sprite.add(partyMarker); sprite.setData("partyMarker",partyMarker); sprite.setData("lastHuntMinute",agent.lastHuntMinute);
         sprite.setDepth(point.y + 18);
         this.aiActors.set(agent.id, sprite);
       } else {
         const marker=sprite.getData("partyMarker") as Phaser.GameObjects.Text | undefined;
-        marker?.setVisible(Boolean(agent.partyId));
+        marker?.setVisible(Boolean(agent.partyId)||Boolean(this.playerParty?.memberIds.includes(agent.id)));
         if (agent.lastHuntMinute!==undefined && sprite.getData("lastHuntMinute")!==agent.lastHuntMinute && !initial) {
           this.tweens.add({targets:sprite,scale:1.2,duration:150,yoyo:true});
         }
