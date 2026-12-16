@@ -161,6 +161,30 @@ describe("class-role player companions",()=>{
     expect(revived.companionHp).toBe(30);
     expect(revived.companionDownUntilMinute).toBeUndefined();
   });
+  it("applies a living companion recovery tick only once for the same world minute",()=>{
+    const recovering={...initializeCompanionResources({...base,classId:"mage",activity:"rest"}),companionHp:20,companionMp:10};
+    const once=recoverCompanionResources(recovering,615);
+    const twice=recoverCompanionResources(once,615);
+    expect(once.companionHp).toBe(22);
+    expect(once.companionMp).toBe(14);
+    expect(twice).toBe(once);
+    expect(recoverCompanionResources(once,630).companionHp).toBe(24);
+  });
+  it("does not apply a second recovery tick immediately after reviving",()=>{
+    const downed={...initializeCompanionResources({...base,classId:"warrior",activity:"rest"}),companionHp:0,companionMp:0,companionDownUntilMinute:630};
+    const revived=recoverCompanionResources(downed,630);
+    const retried=recoverCompanionResources(revived,630);
+    expect(revived.companionHp).toBe(30);
+    expect(revived.companionMp).toBe(6);
+    expect(retried).toBe(revived);
+  });
+  it("validates the persisted recovery tick timestamp",()=>{
+    const world=createAiWorld(0);
+    world.agents[0]={...initializeCompanionResources(world.agents[0]),lastCompanionRecoveryMinute:1439};
+    expect(isValidAiWorld(world)).toBe(true);
+    world.agents[0]={...world.agents[0],lastCompanionRecoveryMinute:1440};
+    expect(isValidAiWorld(world)).toBe(false);
+  });
   it("knocks a warrior unconscious when guard damage depletes companion HP",()=>{
     const fragile={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:5};
     const result=resolveCompanionGuard(fragile,{...player,hp:90},20,near,playerTile,100);
