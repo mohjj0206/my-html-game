@@ -36,6 +36,8 @@ export function rollLoot(monster: MonsterState, random: () => number = Math.rand
       ? "治療藥水"
       : monster.id === "wolf" && itemRoll < 0.42
         ? "皮革護甲"
-        : itemRoll < 0.46 ? "魔力藥水" : null;
+        : itemRoll < 0.46 ? "魔力藥水"
+        : monster.id === "wolf" && itemRoll < 0.60 ? "木弓"
+          : monster.id === "slime" && itemRoll < 0.60 ? "鐵劍" : null;
   return { gold, item };
 }

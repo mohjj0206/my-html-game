@@ -27,6 +27,13 @@ describe("character progression and rewards", () => {
     expect(rollLoot(wolf, () => values[index++]).item).toBe("皮革護甲");
   });
 
+  it("can drop weapons that the player can equip", () => {
+    const slime = createMonster("slime");
+    const values = [0.1, 0.5];
+    let index = 0;
+    expect(rollLoot(slime, () => values[index++]).item).toBe("鐵劍");
+  });
+
   it("rolls bounded deterministic gold and item drops", () => {
     const monster = createMonster("slime");
     const values = [0.99, 0.1];
