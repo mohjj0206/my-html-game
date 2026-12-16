@@ -1,4 +1,6 @@
 import type { TilePoint } from "../world/map";
+import { resolveAgentHunt } from "./adventures";
+import { assignHuntingParties } from "./adventures";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -11,6 +13,7 @@ export interface Agent {
   id:string; name:string; classId:AgentClass; persona:string; home:"village"|"forest";
   preferred:AgentActivity[]; tile:TilePoint; zone:"village"|"forest"; activity:AgentActivity;
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
+  adventureWins?:number; adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; partyId?:string|null;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -38,7 +41,7 @@ function scheduleBias(a:AgentActivity,m:number):number{
  return h>=17&&h<22?34:0;
 }
 export function createAiWorld(now=Date.now()):AiWorldState{
- return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:now}))};
+ return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:now,adventureWins:0,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null}))};
 }
 export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
@@ -63,15 +66,23 @@ function applyActivity(agent:Agent,a:AgentActivity,m:number):Agent{
  if(a==="rest"){n.stamina=clamp(n.stamina+12,0,100);n.state="resting";}
  if(a==="gather"){n.supplies=clamp(n.supplies+1,0,9);n.stamina=clamp(n.stamina-5,0,100);n.state="working";}
  if(a==="explore"){n.zone="forest";n.tile={col:8+(agent.completedHunts%5),row:8+(agent.completedHunts%4)};n.stamina=clamp(n.stamina-8,0,100);n.state="traveling";}
- if(a==="hunt"){n.zone="forest";n.tile={col:10+(agent.completedHunts%4),row:8+(agent.completedHunts%5)};n.stamina=clamp(n.stamina-14,0,100);n.supplies=clamp(n.supplies-1,0,9);n.completedHunts+=1;n.state="working";}
+ if(a==="hunt"){
+  n.zone="forest";n.tile={col:10+(agent.completedHunts%4),row:8+(agent.completedHunts%5)};n.state="working";
+  const result=resolveAgentHunt(n,agent.completedHunts%3===2?"wolf":"slime",`${m}:${agent.completedHunts}:${agent.id}`);
+  Object.assign(n,result.agent);
+ }
  if(a==="return"){n.zone="village";n.tile=agent.home==="village"?{col:10,row:8}:{col:9,row:9};n.stamina=clamp(n.stamina+3,0,100);n.state="returning";}
  if(a==="social"){n.zone="village";n.stamina=clamp(n.stamina-2,0,100);n.morale=clamp(n.morale+8,0,100);n.state="working";}
  return n;
 }
 export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
  const count=clamp(Math.floor(minutes),0,720);
- let next:AiWorldState={...world,agents:world.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred]}))};
- for(let i=0;i<count;i++){next.worldMinute=(next.worldMinute+1)%1440;next.agents=next.agents.map(a=>applyActivity(a,chooseAgentActivity(a,next.worldMinute).activity,next.worldMinute));}
+ let next:AiWorldState={...world,agents:world.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])]}))};
+ for(let i=0;i<count;i++){
+  next.worldMinute=(next.worldMinute+1)%1440;
+  next.agents=next.agents.map(a=>applyActivity(a,chooseAgentActivity(a,next.worldMinute).activity,next.worldMinute));
+  next.agents=assignHuntingParties(next.agents);
+ }
  return next;
 }
 export function settleAiOffline(world:AiWorldState,now=Date.now(),maxOfflineMs=8*60*60*1000):AiWorldState{
@@ -89,5 +100,9 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    ["warrior","mage","ranger"].includes(a.classId)&&["village","forest"].includes(a.zone)&&
    ["rest","gather","explore","hunt","return","social"].includes(a.activity)&&Number.isFinite(a.stamina)&&a.stamina>=0&&a.stamina<=100&&
    Number.isFinite(a.morale)&&a.morale>=0&&a.morale<=100&&Number.isInteger(a.supplies)&&a.supplies>=0&&a.supplies<=9&&
-   Number.isInteger(a.completedHunts)&&a.completedHunts>=0&&Number.isInteger(a.tile?.col)&&Number.isInteger(a.tile?.row));
+   Number.isInteger(a.completedHunts)&&a.completedHunts>=0&&Number.isInteger(a.tile?.col)&&Number.isInteger(a.tile?.row)&&
+   (a.adventureWins===undefined||Number.isInteger(a.adventureWins)&&a.adventureWins>=0)&&
+   (a.adventureXp===undefined||Number.isInteger(a.adventureXp)&&a.adventureXp>=0)&&
+   (a.adventureGold===undefined||Number.isInteger(a.adventureGold)&&a.adventureGold>=0)&&
+   (a.adventureLoot===undefined||Array.isArray(a.adventureLoot)&&a.adventureLoot.every(item=>typeof item==="string")));
 }
