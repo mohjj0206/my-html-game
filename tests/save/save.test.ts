@@ -63,7 +63,7 @@ describe("versioned game save", () => {
     const invited=inviteAgentToPlayerParty(agent,{zone:"village",tile:{col:10,row:9}},500,null);
     const legacy={...base,version:3,playerParty:{memberId:agent.id,joinedAt:500,lastInviteAt:500}};
     const loaded=parseGameSave(JSON.stringify(legacy));
-    expect(loaded?.version).toBe(4);
+    expect(loaded?.version).toBe(SAVE_VERSION);
     expect(loaded?.playerParty?.memberIds).toEqual([agent.id]);
     expect(loaded?.aiWorld.agents.find(item=>item.id===agent.id)?.companionHp).toBe(92);
     expect(invited.accepted).toBe(true);
