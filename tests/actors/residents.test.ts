@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { VILLAGE_RESIDENTS } from "../../src/core/actors/residents";
 import { isWalkable } from "../../src/core/world/map";
+import { findPath } from "../../src/core/world/pathfinding";
 
 describe("village residents", () => {
   it("defines named residents with dialogue and daily routes", () => {
@@ -11,6 +12,16 @@ describe("village residents", () => {
       expect(resident.route.length).toBeGreaterThan(1);
       expect(isWalkable(resident.start.col, resident.start.row)).toBe(true);
       expect(resident.route.every(point => isWalkable(point.col, point.row))).toBe(true);
+    }
+  });
+
+  it("keeps every patrol waypoint reachable on the isometric grid", () => {
+    for (const resident of VILLAGE_RESIDENTS) {
+      for (let index = 0; index < resident.route.length; index += 1) {
+        const current = resident.route[index];
+        const next = resident.route[(index + 1) % resident.route.length];
+        expect(findPath(current, next, isWalkable).length).toBeGreaterThan(0);
+      }
     }
   });
 
