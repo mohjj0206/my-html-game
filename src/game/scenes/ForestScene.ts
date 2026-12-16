@@ -30,7 +30,7 @@ export class ForestScene extends Phaser.Scene {
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G" | "D", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G" | "X", Phaser.Input.Keyboard.Key>;
   private statusText!: Phaser.GameObjects.Text;
   private monsterText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
@@ -96,7 +96,7 @@ export class ForestScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.equipFirstItem();
     if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.cyclePartyMember();
     if (Phaser.Input.Keyboard.JustDown(this.keys.G)) this.equipFirstCompanionItem();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.D)) this.dismissSelectedCompanion();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.dismissSelectedCompanion();
     if (Phaser.Input.Keyboard.JustDown(this.keys.P)) this.useFirstPotion();
     if (time >= this.nextPlayerMoveAt) {
       const direction = this.readDirection();
@@ -114,7 +114,7 @@ export class ForestScene extends Phaser.Scene {
       W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
       A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
       S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+      X: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X),
       Q: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q),
       ONE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       C: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C),
@@ -221,7 +221,7 @@ export class ForestScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f1c1a4",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setScrollFactor(0).setDepth(2001);
-    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 自己裝備｜B 選隊友｜G 隊友裝備｜D 隊友離隊｜P 藥水｜I 背包｜C 職業｜R 返回", {
+    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 自己裝備｜B 選隊友｜G 隊友裝備｜X 隊友離隊｜P 藥水｜I 背包｜C 職業｜R 返回", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
@@ -601,7 +601,7 @@ export class ForestScene extends Phaser.Scene {
     const armor = this.character.equipment.armor ?? "無";
     this.inventoryText.setVisible(this.inventoryOpen);
     this.inventoryText.setText(
-      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜G 將第一件裝備交給隊友｜D 讓選取隊友離隊｜E 自己裝備｜P 使用藥水`
+      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜G 將第一件裝備交給隊友｜X 讓選取隊友離隊｜E 自己裝備｜P 使用藥水`
     );
     this.monsterText.setText(this.monsterState.hp > 0
       ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`
