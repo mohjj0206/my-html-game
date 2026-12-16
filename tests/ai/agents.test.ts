@@ -93,6 +93,19 @@ describe("autonomous adventurer simulation",()=>{
   expect(advanceAiWorldByElapsedTime(world,9_000)).toBe(world);
   expect(advanceAiWorldByElapsedTime(world,10_000+ACTIVE_WORLD_MINUTE_MS-1)).toBe(world);
  });
+ it("does not rewind the offline simulation timestamp when the system clock moves backwards",()=>{
+  const world=createAiWorld(10_000);
+  const settled=settleAiOffline(world,9_000);
+  expect(settled).toBe(world);
+  expect(settled.lastSimulatedAt).toBe(10_000);
+ });
+ it("does not replay a capped offline interval after it has been consumed",()=>{
+  const world=createAiWorld(0);
+  const settled=settleAiOffline(world,48*60*60*1000);
+  const again=settleAiOffline(settled,48*60*60*1000);
+  expect(again.worldMinute).toBe(settled.worldMinute);
+  expect(again.lastSimulatedAt).toBe(settled.lastSimulatedAt);
+ });
  it("caps offline settlement at eight hours and is idempotent on a second login",()=>{
   const world=createAiWorld(0);
   const settled=settleAiOffline(world,48*60*60*1000);

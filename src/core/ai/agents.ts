@@ -196,8 +196,14 @@ export function advanceAiWorldByElapsedTime(world:AiWorldState,now=Date.now(),mi
  return {...stepAiWorld(world,elapsedMinutes),lastSimulatedAt:now};
 }
 export function settleAiOffline(world:AiWorldState,now=Date.now(),maxOfflineMs=8*60*60*1000):AiWorldState{
- const elapsed=clamp(now-world.lastSimulatedAt,0,maxOfflineMs);
- const settled=stepAiWorld(world,Math.min(480,Math.floor(elapsed/60000)));
+ // A clock rollback must never rewind the persisted simulation timestamp.
+ if(!Number.isFinite(now)||!Number.isFinite(world.lastSimulatedAt)||now<=world.lastSimulatedAt)return world;
+ const offlineLimit=Number.isFinite(maxOfflineMs)&&maxOfflineMs>0?maxOfflineMs:8*60*60*1000;
+ const elapsed=Math.min(now-world.lastSimulatedAt,offlineLimit);
+ const minutes=Math.min(480,Math.floor(elapsed/60000));
+ const settled=minutes>0?stepAiWorld(world,minutes):world;
+ // Consume the full elapsed wall time, including time beyond the cap, so the
+ // same offline interval cannot be granted again on the next load.
  return {...settled,lastSimulatedAt:now};
 }
 export function agentActivityLabel(activity:AgentActivity):string{return labels[activity];}

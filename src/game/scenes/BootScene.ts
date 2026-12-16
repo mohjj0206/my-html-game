@@ -9,6 +9,7 @@ import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/re
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_START } from "../../core/world/forest";
+import { getWorldAtmosphere } from "../../core/world/atmosphere";
 import {
   isWalkable, tileKindAt, tileToScreen, TILE_HALF_HEIGHT,
   TILE_HALF_WIDTH, VILLAGE_MAP, WORLD_ORIGIN_X, WORLD_ORIGIN_Y,
@@ -48,6 +49,8 @@ export class BootScene extends Phaser.Scene {
   private nextPlayerMoveAt = 0;
   private readonly moveInterval = 145;
   private readonly residentMoveInterval = 2400;
+  private atmosphereOverlay!: Phaser.GameObjects.Rectangle;
+  private atmosphereSignature = "";
 
   constructor() { super("BootScene"); }
 
@@ -75,6 +78,7 @@ export class BootScene extends Phaser.Scene {
     this.createPlayer();
     this.createHud();
     this.createAiPanel();
+    this.createAtmosphereOverlay();
     this.createDialoguePanel();
     this.configureInput();
     this.cameras.main.setBounds(0, 0, 960, 540);
@@ -84,6 +88,7 @@ export class BootScene extends Phaser.Scene {
 
   update(time: number): void {
     if (!this.cursors || !this.keys) return;
+    this.updateAtmosphere();
     if (this.dialogueOpen) {
       if (this.dialogueAgentId) {
         if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.chooseAgentDialogue("ask");
@@ -251,6 +256,22 @@ export class BootScene extends Phaser.Scene {
       wordWrap: { width: 245 }
     }).setScrollFactor(0).setDepth(2002);
     this.refreshAiPanel();
+  }
+
+  private createAtmosphereOverlay(): void {
+    this.atmosphereOverlay = this.add.rectangle(480, 270, 960, 540, 0x24365f, 0)
+      .setScrollFactor(0)
+      .setDepth(1500);
+    this.updateAtmosphere();
+  }
+
+  private updateAtmosphere(): void {
+    if (!this.atmosphereOverlay || !this.aiWorld) return;
+    const atmosphere = getWorldAtmosphere(this.aiWorld.worldMinute);
+    const signature = atmosphere.color + ":" + atmosphere.alpha.toFixed(3);
+    if (signature === this.atmosphereSignature) return;
+    this.atmosphereOverlay.setFillStyle(atmosphere.color, atmosphere.alpha);
+    this.atmosphereSignature = signature;
   }
 
   private updateAiWorld(time: number): void {

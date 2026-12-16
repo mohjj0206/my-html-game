@@ -17,6 +17,7 @@ import { getPartyMemberStatuses, nextPartyCombatTactic, selectMostInjuredPartyMe
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
+import { getWorldAtmosphere } from "../../core/world/atmosphere";
 import { tileToScreen, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WORLD_ORIGIN_X, WORLD_ORIGIN_Y, type TilePoint } from "../../core/world/map";
 
 const keyOf = (p: TilePoint): string => `${p.col},${p.row}`;
@@ -57,6 +58,8 @@ export class ForestScene extends Phaser.Scene {
   private nextAiTickAt = 0;
   private playedAiBattles = new Set<string>();
   private partyWindow: Phaser.GameObjects.Container | null = null;
+  private atmosphereOverlay!: Phaser.GameObjects.Rectangle;
+  private atmosphereSignature = "";
 
   constructor() { super("ForestScene"); }
 
@@ -78,6 +81,7 @@ export class ForestScene extends Phaser.Scene {
     this.syncAiActors(true);
     this.createHud();
     this.createAiPanel();
+    this.createAtmosphereOverlay();
     this.configureInput();
     this.cameras.main.setBounds(0, 0, 960, 540);
     this.cameras.main.setZoom(1.12);
@@ -87,6 +91,7 @@ export class ForestScene extends Phaser.Scene {
 
   update(time: number): void {
     if (!this.cursors || !this.keys) return;
+    this.updateAtmosphere();
     this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
@@ -265,6 +270,22 @@ export class ForestScene extends Phaser.Scene {
       wordWrap: { width: 245 }
     }).setScrollFactor(0).setDepth(2003);
     this.refreshAiPanel();
+  }
+
+  private createAtmosphereOverlay(): void {
+    this.atmosphereOverlay = this.add.rectangle(480, 270, 960, 540, 0x24365f, 0)
+      .setScrollFactor(0)
+      .setDepth(1500);
+    this.updateAtmosphere();
+  }
+
+  private updateAtmosphere(): void {
+    if (!this.atmosphereOverlay || !this.aiWorld) return;
+    const atmosphere = getWorldAtmosphere(this.aiWorld.worldMinute);
+    const signature = atmosphere.color + ":" + atmosphere.alpha.toFixed(3);
+    if (signature === this.atmosphereSignature) return;
+    this.atmosphereOverlay.setFillStyle(atmosphere.color, atmosphere.alpha);
+    this.atmosphereSignature = signature;
   }
 
   private updateAiWorld(time: number): void {
