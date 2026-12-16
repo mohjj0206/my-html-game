@@ -545,7 +545,7 @@ export class ForestScene extends Phaser.Scene {
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
-    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" Lv."+(agent.adventureLevel??1)+" HP "+(agent.companionHp??0)+"/"+companionMaxHp(agent)+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
+    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" Lv."+(agent.adventureLevel??1)+" HP "+(agent.companionHp??0)+"/"+companionMaxHp(agent)+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+"/"+companionMaxMp(agent)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
