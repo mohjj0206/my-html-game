@@ -56,7 +56,7 @@ export function findPlayerCompanionFollowTile(player:PlayerPartyPosition,occupie
 export function isValidPlayerParty(value:unknown,world:{agents:readonly Agent[]}):value is PlayerPartyState {
  if(!value||typeof value!=="object")return false;
  const party=value as Partial<PlayerPartyState>;
- const members=Array.isArray(party.memberIds)?party.memberIds:typeof party.memberId==="string"?[party.memberId]:[];
+ const members=Array.isArray(party.memberIds)?party.memberIds:[];
  return members.length>=1&&members.length<=PLAYER_PARTY_LIMIT&&new Set(members).size===members.length&&
   party.memberId===members[0]&&world.agents.filter(agent=>members.includes(agent.id)).length===members.length&&
   Number.isInteger(party.joinedAt)&&party.joinedAt!>=0&&party.joinedAt!<1440&&
