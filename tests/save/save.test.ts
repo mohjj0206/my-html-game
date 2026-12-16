@@ -19,7 +19,9 @@ describe("versioned game save", () => {
     const withSocial={...base,aiWorld:{...base.aiWorld,agents:base.aiWorld.agents.map(item=>item.id===agent.id?agent:item)}};
     const loaded=parseGameSave(JSON.stringify(withSocial));
     expect(loaded?.aiWorld.agents[0].memories).toEqual(["與波林討論森林"]);
-    expect(loaded?.aiWorld.agents[0].relationships?.borin).toBe(12);\n    expect(loaded?.aiWorld.agents[0].relationships?.player).toBe(17);\n    expect(loaded?.aiWorld.agents[0].lastPlayerInteractionMinute).toBe(520);
+    expect(loaded?.aiWorld.agents[0].relationships?.borin).toBe(12);
+    expect(loaded?.aiWorld.agents[0].relationships?.player).toBe(17);
+    expect(loaded?.aiWorld.agents[0].lastPlayerInteractionMinute).toBe(520);
     expect(loaded?.aiWorld.agents[0].lastDialogue).toBe("一起巡邏吧。");
   });
 

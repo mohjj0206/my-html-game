@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { createCharacter } from "../../core/character/character";
-import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";\nimport { interactWithAgent, relationshipLabel, type PlayerInteractionChoice } from "../../core/ai/social";
+import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
+import { interactWithAgent, relationshipLabel, type PlayerInteractionChoice } from "../../core/ai/social";
 import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
 import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
@@ -39,7 +40,8 @@ export class BootScene extends Phaser.Scene {
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
-  private dialogueOpen = false;\n  private dialogueAgentId: string | null = null;
+  private dialogueOpen = false;
+  private dialogueAgentId: string | null = null;
   private nextPlayerMoveAt = 0;
   private readonly moveInterval = 145;
   private readonly residentMoveInterval = 2400;
