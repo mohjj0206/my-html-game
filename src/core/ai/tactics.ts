@@ -3,6 +3,7 @@ import { playerAttack, monsterAttack, skillForClass } from "../combat/combat";
 import { createMonster, type MonsterId } from "../combat/monsters";
 import type { Agent } from "./agents";
 import { companionEquipmentBonuses } from "./companionEquipment";
+import { companionMaxHp, companionMaxMp } from "./companionCombat";
 
 export interface PartyCombatMember { agent:Agent; character:Character; threat:number; }
 export interface PartyCombatResult {
@@ -22,8 +23,10 @@ function characterFor(agent:Agent):Character {
  const tactic=agent.combatTactic??"balanced";
  const attackScale=tactic==="aggressive"?1.12:tactic==="defensive"?0.92:1;
  const defenseScale=tactic==="defensive"?1.18:tactic==="aggressive"?0.9:1;
+ const hpRatio=agent.companionHp===undefined?0.25+agent.stamina/135:agent.companionHp/companionMaxHp(agent);
+ const mpRatio=agent.companionMp===undefined?0.7:agent.companionMp/companionMaxMp(agent);
  return {...base,level,xp:(agent.adventureXp??0)%(level*100),xpToNext:level*100,
-  hp:Math.max(1,Math.floor(base.maxHp*(0.25+agent.stamina/135))),mp:Math.floor(base.maxMp*0.7),
+  hp:Math.max(0,Math.min(base.maxHp,Math.floor(base.maxHp*hpRatio))),mp:Math.max(0,Math.min(base.maxMp,Math.floor(base.maxMp*mpRatio))),
   attack:Math.max(1,Math.floor((base.attack+(level-1)*2+gear.attack)*attackScale)),
   defense:Math.max(0,Math.floor((base.defense+Math.floor((level-1)/2)+gear.defense)*defenseScale)),
   magic:Math.max(1,Math.floor((base.magic+(level-1)*2+gear.attack*0.35)*attackScale))};
