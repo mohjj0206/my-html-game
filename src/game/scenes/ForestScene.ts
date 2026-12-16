@@ -9,7 +9,7 @@ import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { dismissPlayerParty, findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
-import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard, companionMaxHp, companionMaxMp, cycleCompanionTactic, companionTacticLabel } from "../../core/ai/companionCombat";
+import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard, cycleCompanionTactic, companionTacticLabel } from "../../core/ai/companionCombat";
 import { awardPartyExperience } from "../../core/ai/companionProgression";
 import { equipCompanionItem } from "../../core/ai/companionEquipment";
 import { getPartyMemberStatuses, nextPartyCombatTactic, selectMostInjuredPartyMember, setPartyCombatTactic } from "../../core/ai/partyManagement";
@@ -626,7 +626,7 @@ export class ForestScene extends Phaser.Scene {
     const skill = skillForClass(this.character.classId);
     const partyStatuses=getPartyMemberStatuses(this.aiWorld.agents,this.playerParty);
     const companions=partyStatuses.map(status=>status.agent);
-    const partyLine=partyStatuses.length?"\\n隊伍 "+partyStatuses.length+"/3："+partyStatuses.map(status=>status.agent.name+(status.agent.id===this.selectedPartyMemberId?"★":"")+"("+({warrior:"戰",mage:"法",ranger:"遊"}[status.agent.classId])+" Lv."+(status.agent.adventureLevel??1)+" HP "+status.hp+"/"+status.maxHp+(status.downed?"昏迷":"")+" MP "+status.mp+"/"+status.maxMp+" 戰術 "+companionTacticLabel(status.tactic)+" 裝備 "+(status.agent.equipment?.weapon??"無")+"/"+(status.agent.equipment?.armor??"無")+" 體 "+status.stamina+")").join("｜"):"\\n隊伍：目前沒有隊友";
+    const partyLine=partyStatuses.length?"\n隊伍 "+partyStatuses.length+"/3："+partyStatuses.map(status=>status.agent.name+(status.agent.id===this.selectedPartyMemberId?"★":"")+"("+({warrior:"戰",mage:"法",ranger:"遊"}[status.agent.classId])+" Lv."+(status.agent.adventureLevel??1)+" HP "+status.hp+"/"+status.maxHp+(status.downed?"昏迷":"")+" MP "+status.mp+"/"+status.maxMp+" 戰術 "+companionTacticLabel(status.tactic)+" 裝備 "+(status.agent.equipment?.weapon??"無")+"/"+(status.agent.equipment?.armor??"無")+" 體 "+status.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
