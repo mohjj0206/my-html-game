@@ -85,10 +85,10 @@ export function recoverCompanionResources(agent:Agent,minute=0):Agent {
     const revivedHp=Math.max(1,Math.ceil(companionMaxHp(agent)*0.25));
     const revivedMp=Math.ceil(companionMaxMp(agent)*0.2);
     const {companionDownUntilMinute:_,...standing}=agent;
-    return {...standing,companionHp:revivedHp,companionMp:revivedMp,
-      memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命與魔力尚未完全恢復。"].slice(-12)};
+    return {...standing,companionHp:revivedHp,companionMp:revivedMp,stamina:clamp(agent.stamina+10,0,100),
+      memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命、魔力與部分體力逐步恢復。"].slice(-12)};
   }
-  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent))};
+  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent)),stamina:clamp(agent.stamina+2,0,100)};
 }
 
 /** Order party actions so emergency healing resolves before damage can end the encounter. */

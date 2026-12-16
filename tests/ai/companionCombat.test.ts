@@ -183,6 +183,20 @@ describe("class-role player companions",()=>{
     expect(recoverCompanionResources(downed,1435).companionHp).toBe(0);
     expect(recoverCompanionResources(downed,10).companionHp).toBe(23);
   });
+  it("recovers companion stamina alongside HP and MP during world ticks",()=>{
+    const recovering={...initializeCompanionResources({...base,classId:"ranger",stamina:30}),companionHp:20,companionMp:10};
+    const result=recoverCompanionResources(recovering,600);
+    expect(result.companionHp).toBe(22);
+    expect(result.companionMp).toBe(14);
+    expect(result.stamina).toBe(32);
+  });
+  it("restores a small amount of stamina when a downed companion revives",()=>{
+    const downed={...initializeCompanionResources({...base,classId:"warrior",stamina:12}),companionHp:0,companionMp:0,companionDownUntilMinute:130};
+    const revived=recoverCompanionResources(downed,130);
+    expect(revived.companionHp).toBe(30);
+    expect(revived.stamina).toBe(22);
+    expect(revived.companionDownUntilMinute).toBeUndefined();
+  });
   it("recovers companion HP and MP during world rest ticks",()=>{
     const recovering=recoverCompanionResources({...initializeCompanionResources({...base,classId:"mage"}),companionHp:20,companionMp:10});
     expect(recovering.companionHp).toBe(22);
