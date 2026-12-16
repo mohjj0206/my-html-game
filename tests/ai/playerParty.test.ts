@@ -14,6 +14,8 @@ describe("player and AI companion party",()=>{
     expect(result.accepted).toBe(true);
     expect(result.state?.memberId).toBe(trusted.id);
     expect(result.agent.memories?.at(-1)).toContain("接受");
+    expect(result.agent.companionHp).toBe(92);
+    expect(result.agent.companionMp).toBe(55);
   });
   it("explains refusal when trust, stamina, morale, distance or activity is unsuitable",()=>{
     expect(inviteAgentToPlayerParty({...trusted,relationships:{player:0}},player,500,null).reason).toContain("不夠熟悉");
