@@ -30,6 +30,7 @@ export class ForestScene extends Phaser.Scene {
   private playerTile: TilePoint = { ...FOREST_START };
   private player!: Phaser.GameObjects.Container;
   private monster!: Phaser.GameObjects.Container;
+  private monsterHpBar!: Phaser.GameObjects.Rectangle;
   private monsterState!: MonsterState;
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
@@ -225,6 +226,10 @@ export class ForestScene extends Phaser.Scene {
       this.monster.add(this.add.circle(5, -2, 2, 0x9b4236));
     }
     this.monster.add(this.add.text(0, -25, this.monsterState.name, { fontSize: "10px", color: "#f2d7c5", stroke: "#17251d", strokeThickness: 3 }).setOrigin(0.5));
+    this.monster.add(this.add.rectangle(0, -36, 48, 7, 0x17251d, 0.95));
+    this.monsterHpBar = this.add.rectangle(-21, -36, 42, 3, 0xe56b5f).setOrigin(0, 0.5);
+    this.monster.add(this.monsterHpBar);
+    this.updateMonsterHpBar();
     this.monster.setDepth(point.y + 20);
     this.nextMonsterTurnAt = 0;
   }
@@ -500,6 +505,7 @@ export class ForestScene extends Phaser.Scene {
     const result = playerAttack(this.character, this.monsterState, skillId);
     this.character = result.character;
     this.monsterState = result.monster;
+    this.updateMonsterHpBar();
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
     const companions=this.playerParty?orderCompanionsForAction(this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"),this.character.hp/this.character.maxHp):[];
@@ -556,6 +562,13 @@ export class ForestScene extends Phaser.Scene {
       }
     }
     this.refreshHud();
+  }
+
+  private updateMonsterHpBar(): void {
+    if (!this.monsterHpBar || !this.monsterState) return;
+    const ratio = Math.max(0, Math.min(1, this.monsterState.hp / this.monsterState.maxHp));
+    this.monsterHpBar.setDisplaySize(42 * ratio, 3);
+    this.monsterHpBar.setVisible(ratio > 0);
   }
 
   private showCombatImpact(target:Phaser.GameObjects.Container,damage:number):void {
@@ -798,7 +811,11 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("playerCharacter", this.character);
     this.registry.set("questJournal", this.questJournal);
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, {zone:"forest",tile:{...this.playerTile}});
-    this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
+    const quest = this.questJournal.forestPatrol;
+    const questProgress = quest.status === "active"
+      ? `清剿進度：${quest.defeats}/3\n完成獎勵：60 EXP、30 金幣`
+      : quest.status === "completed" ? "委託已完成，獎勵已領取。" : "尚未接取，返回晨曦村找莉亞。";
+    this.questText?.setText(`冒險委託｜森林邊境清剿\n${questProgress}`);
     const skill = skillForClass(this.character.classId);
     const partyStatuses=getPartyMemberStatuses(this.aiWorld.agents,this.playerParty);
     const companions=partyStatuses.map(status=>status.agent);
@@ -815,8 +832,9 @@ export class ForestScene extends Phaser.Scene {
     this.inventoryText.setText(
       `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜H 選最傷隊友｜M 管理隊伍｜G 交付裝備｜V 個人戰術｜T 全隊戰術｜X 離隊｜E 自己裝備｜P 使用藥水`
     );
+    const targetDistance = distance(this.playerTile, this.monsterTile);
     this.monsterText.setText(this.monsterState.hp > 0
-      ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`
+      ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　波次 ${this.wave}\n距離：${targetDistance} 格　${targetDistance <= 2 ? "已進入攻擊範圍" : "請靠近至 2 格內"}`
       : "敵人已被擊敗，正在尋找下一個目標……");
   }
 }
