@@ -83,7 +83,7 @@ export function resolveAgentHunt(agent: Agent, monsterId: MonsterId, encounterId
 
 /** Forms stable two-person hunting parties from agents currently assigned to forest hunts. */
 export function assignHuntingParties(agents: readonly Agent[]): Agent[] {
-  const remaining = agents.filter(agent => agent.zone === "forest" && agent.activity === "hunt")
+  const remaining = agents.filter(agent => agent.zone === "forest" && agent.activity === "hunt" && (agent.companionHp === undefined || agent.companionHp > 0))
     .slice().sort((a, b) => a.id.localeCompare(b.id));
   const partyById = new Map<string, string | null>(remaining.map(agent => [agent.id, null]));
   while (remaining.length >= 2) {
@@ -145,6 +145,7 @@ export function resolveReadyPartyHunts(agents: readonly Agent[], minute: number)
     if (members.length !== 2) continue;
     const [aIndex, bIndex] = members;
     const a = next[aIndex], b = next[bIndex];
+    if ((a.companionHp !== undefined && a.companionHp <= 0) || (b.companionHp !== undefined && b.companionHp <= 0)) continue;
     const elapsedA = a.lastHuntMinute === undefined ? 45 : (minute - a.lastHuntMinute + 1440) % 1440;
     const elapsedB = b.lastHuntMinute === undefined ? 45 : (minute - b.lastHuntMinute + 1440) % 1440;
     const distance = Math.abs(a.tile.col - b.tile.col) + Math.abs(a.tile.row - b.tile.row);
