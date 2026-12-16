@@ -4,7 +4,6 @@ import { createQuestJournal, type QuestJournal } from "../quests/quests";
 import { createAiWorld, isValidAiWorld, type AiWorldState } from "../ai/agents";
 import { isValidPlayerParty, type PlayerPartyState } from "../ai/playerParty";
 import { initializeCompanionResources } from "../ai/companionCombat";
-import type { PlayerPartyState as PartySaveState } from "../ai/playerParty";
 
 export const SAVE_VERSION = 4;
 export interface GameSave {
@@ -40,7 +39,7 @@ function isQuestJournal(value:unknown):value is QuestJournal {
 }
 export function createGameSave(character:Character,quests:QuestJournal,savedAt=Date.now(),aiWorld:AiWorldState=createAiWorld(savedAt),playerParty:PlayerPartyState|null=null):GameSave {
   return {version:SAVE_VERSION,savedAt,character:{...character,inventory:[...character.inventory],equipment:{...character.equipment}},
-    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))},playerParty:playerParty?{...playerParty}:null};
+    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))},playerParty:playerParty?{...playerParty,memberIds:[...playerParty.memberIds]}:null};
 }
 export function parseGameSave(serialized:string):GameSave|null {
   try{
@@ -51,7 +50,7 @@ export function parseGameSave(serialized:string):GameSave|null {
     if(!isValidAiWorld(aiWorld))return null;
     const rawParty=Number(value.version)>=3?value.playerParty:null;
     const playerParty=rawParty&&typeof rawParty==="object"&&"memberId" in rawParty&&!Array.isArray((rawParty as {memberIds?:unknown}).memberIds)
-      ?{...(rawParty as PartySaveState),memberIds:[(rawParty as PlayerPartyState).memberId]}:rawParty;
+      ?{...(rawParty as PlayerPartyState),memberIds:[(rawParty as PlayerPartyState).memberId]}:rawParty;
     if(playerParty!==null&&!isValidPlayerParty(playerParty,aiWorld))return null;
     const memberIds=playerParty?.memberIds??[];
     const normalizedWorld=memberIds.length?{...aiWorld,agents:aiWorld.agents.map(agent=>memberIds.includes(agent.id)?initializeCompanionResources(agent):agent)}:aiWorld;
