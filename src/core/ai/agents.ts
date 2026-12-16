@@ -22,6 +22,7 @@ export interface Agent {
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
   adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
   equipment?:{weapon:string|null;armor:string|null};
+  combatTactic?:"balanced"|"aggressive"|"defensive";
   memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number; lastPlayerInviteMinute?:number; companionHp?:number; companionMp?:number; companionDownUntilMinute?:number; lastCompanionActionMinute?:number; lastCompanionSkillMinute?:number;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
@@ -205,5 +206,6 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.companionDownUntilMinute===undefined||Number.isInteger(a.companionDownUntilMinute)&&a.companionDownUntilMinute>=0&&a.companionDownUntilMinute<1440)&&
    (a.lastCompanionActionMinute===undefined||Number.isInteger(a.lastCompanionActionMinute)&&a.lastCompanionActionMinute>=0&&a.lastCompanionActionMinute<1440)&&
    (a.lastCompanionSkillMinute===undefined||Number.isInteger(a.lastCompanionSkillMinute)&&a.lastCompanionSkillMinute>=0&&a.lastCompanionSkillMinute<1440)&&
+   (a.combatTactic===undefined||["balanced","aggressive","defensive"].includes(a.combatTactic))&&
    (a.equipment===undefined||isValidCompanionEquipment(a.equipment)));
 }

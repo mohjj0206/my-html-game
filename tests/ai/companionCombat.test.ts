@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {createAiWorld,isValidAiWorld} from "../../src/core/ai/agents";
-import {orderCompanionsForAction,selectCompanionGuard,resolveCompanionGuard,resolveCompanionOffense,initializeCompanionResources,recoverCompanionResources} from "../../src/core/ai/companionCombat";
+import {orderCompanionsForAction,selectCompanionGuard,resolveCompanionGuard,resolveCompanionOffense,initializeCompanionResources,recoverCompanionResources,cycleCompanionTactic,companionTacticLabel} from "../../src/core/ai/companionCombat";
 import {createCharacter} from "../../src/core/character/character";
 import {createMonster} from "../../src/core/combat/monsters";
 
@@ -11,6 +11,42 @@ describe("class-role player companions",()=>{
   const near={col:10,row:8};
   const playerTile={col:10,row:9};
   const monsterTile={col:11,row:8};
+  it("cycles and labels persisted companion combat tactics",()=>{
+    const companion=initializeCompanionResources({...base,classId:"warrior"});
+    const aggressive=cycleCompanionTactic(companion);
+    const defensive=cycleCompanionTactic(aggressive);
+    const balanced=cycleCompanionTactic(defensive);
+    expect(aggressive.combatTactic).toBe("aggressive");
+    expect(companionTacticLabel(aggressive.combatTactic)).toBe("積極進攻");
+    expect(defensive.combatTactic).toBe("defensive");
+    expect(companionTacticLabel(defensive.combatTactic)).toBe("防守保護");
+    expect(balanced.combatTactic).toBe("balanced");
+  });
+  it("scales companion offense by tactic without changing default balance",()=>{
+    const balanced=initializeCompanionResources({...base,classId:"ranger",stamina:80,combatTactic:"balanced"});
+    const aggressive=initializeCompanionResources({...base,classId:"ranger",stamina:80,combatTactic:"aggressive"});
+    const careful=initializeCompanionResources({...base,classId:"ranger",stamina:80,combatTactic:"defensive"});
+    const baseline=resolveCompanionOffense(balanced,player,monster,near,playerTile,monsterTile,500);
+    const attack=resolveCompanionOffense(aggressive,player,monster,near,playerTile,monsterTile,500);
+    const defense=resolveCompanionOffense(careful,player,monster,near,playerTile,monsterTile,500);
+    expect(attack.amount).toBeGreaterThan(baseline.amount);
+    expect(defense.amount).toBeLessThan(baseline.amount);
+  });
+  it("lets defensive warriors intercept more damage than aggressive warriors",()=>{
+    const defensive=initializeCompanionResources({...base,classId:"warrior",combatTactic:"defensive"});
+    const aggressive=initializeCompanionResources({...base,classId:"warrior",combatTactic:"aggressive"});
+    const defensiveResult=resolveCompanionGuard(defensive,player,20,near,playerTile,500);
+    const aggressiveResult=resolveCompanionGuard(aggressive,player,20,near,playerTile,500);
+    expect(defensiveResult.prevented).toBe(11);
+    expect(aggressiveResult.prevented).toBe(5);
+  });
+  it("validates tactic values in persisted AI state",()=>{
+    const world=createAiWorld(0);
+    world.agents[0]={...world.agents[0],combatTactic:"defensive"};
+    expect(isValidAiWorld(world)).toBe(true);
+    world.agents[0]={...world.agents[0],combatTactic:"invincible" as never};
+    expect(isValidAiWorld(world)).toBe(false);
+  });
   it("lets a ranger deal physical ranged damage and enforces an action cooldown",()=>{
     const ranger=initializeCompanionResources({...base,classId:"ranger",stamina:80});
     const first=resolveCompanionOffense(ranger,player,monster,near,playerTile,monsterTile,500);

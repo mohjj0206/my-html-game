@@ -12,6 +12,10 @@ export const companionMaxHp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>base
 export const companionMaxMp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseMp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*6;
 const ready=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=1;
 const skillReady=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=4;
+export type CompanionCombatTactic="balanced"|"aggressive"|"defensive";
+export const COMPANION_TACTICS:CompanionCombatTactic[]=["balanced","aggressive","defensive"];
+export const companionTacticLabel=(tactic:CompanionCombatTactic|undefined)=>tactic==="aggressive"?"積極進攻":tactic==="defensive"?"防守保護":"均衡";
+export function cycleCompanionTactic(agent:Agent):Agent{const current=COMPANION_TACTICS.indexOf(agent.combatTactic??"balanced");return {...agent,combatTactic:COMPANION_TACTICS[(current+1)%COMPANION_TACTICS.length]};}
 
 export function initializeCompanionResources(agent:Agent):Agent {
   return {...agent,companionHp:Math.min(agent.companionHp??companionMaxHp(agent),companionMaxHp(agent)),companionMp:Math.min(agent.companionMp??companionMaxMp(agent),companionMaxMp(agent))};
@@ -36,7 +40,9 @@ export function resolveCompanionOffense(source:Agent,player:Character,monster:Mo
   const usesSkill=skillReady(minute,agent.lastCompanionSkillMinute)&&agent.stamina>=(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2)&&(agent.classId!=="mage"||agent.companionMp!>=12);
   const raw=agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2;
   const equipmentAttack=companionEquipmentBonuses(agent).attack;
-  const damage=Math.max(1,Math.floor(raw*(usesSkill?(agent.classId==="warrior"?1.65:agent.classId==="ranger"?1.75:1.4):1)+equipmentAttack-defense*(agent.classId==="mage"?0.7:1)));
+  const tactic=agent.combatTactic??"balanced";
+  const tacticMultiplier=tactic==="aggressive"?1.15:tactic==="defensive"?0.9:1;
+  const damage=Math.max(1,Math.floor((raw*(usesSkill?(agent.classId==="warrior"?1.65:agent.classId==="ranger"?1.75:1.4):1)+equipmentAttack-defense*(agent.classId==="mage"?0.7:1))*tacticMultiplier));
   const mpCost=agent.classId==="mage"?12:0;
   const staminaCost=usesSkill?(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2):(agent.classId==="warrior"?3:2);
   const nextMonster={...monster,hp:Math.max(0,monster.hp-damage)};
@@ -54,7 +60,8 @@ export function resolveCompanionGuard(source:Agent,player:Character,incomingDama
   const agent=initializeCompanionResources(source);
   if(incomingDamage<=0)return {agent,player,prevented:0,message:null};
   if(agent.classId!=="warrior"||agent.companionHp!<=0||agent.stamina<1||distance(companionTile,playerTile)>2)return {agent,player:{...player,hp:Math.max(0,player.hp-incomingDamage)},prevented:0,message:null};
-  const prevented=Math.min(Math.ceil(incomingDamage*0.4),agent.companionHp!);
+  const interceptRatio=agent.combatTactic==="defensive"?0.55:agent.combatTactic==="aggressive"?0.25:0.4;
+  const prevented=Math.min(Math.ceil(incomingDamage*interceptRatio),agent.companionHp!);
   if(prevented<=0)return {agent,player,prevented:0,message:null};
   const remaining=Math.max(0,incomingDamage-prevented);
   const armorReduction=companionEquipmentBonuses(agent).defense;
@@ -87,9 +94,10 @@ export function recoverCompanionResources(agent:Agent,minute=0):Agent {
 export function orderCompanionsForAction(agents:readonly Agent[],playerHpRatio:number):Agent[]{
   const priority=(agent:Agent)=>{
     if(playerHpRatio<=0.65&&agent.classId==="mage")return 0;
-    if(agent.classId==="warrior")return 1;
-    if(agent.classId==="ranger")return 2;
-    return 3;
+    if(agent.classId==="warrior"&&agent.combatTactic==="defensive")return 1;
+    if(agent.classId==="warrior")return 2;
+    if(agent.classId==="ranger")return 3;
+    return 4;
   };
   return [...agents].sort((a,b)=>priority(a)-priority(b)||a.id.localeCompare(b.id));
 }
