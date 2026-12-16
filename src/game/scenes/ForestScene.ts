@@ -297,7 +297,7 @@ export class ForestScene extends Phaser.Scene {
   private refreshAiPanel(): void {
     if (!this.aiPanel || !this.aiWorld) return;
     const agents = this.aiWorld.agents.filter(agent => agent.zone === "forest");
-    const lines = agents.map(agent => `${agent.name} · ${agentActivityLabel(agent.activity)} · 勝場 ${agent.adventureWins ?? 0}${agent.partyId ? " · 組隊" : ""}`);
+    const lines = agents.map(agent => { const teammate = agent.partyId ? this.aiWorld.agents.find(other => other.id !== agent.id && other.partyId === agent.partyId) : undefined; const bond = teammate ? (agent.relationships?.[teammate.id] ?? 0) : 0; return `${agent.name} · ${agentActivityLabel(agent.activity)} · 勝場 ${agent.adventureWins ?? 0}${teammate ? ` · 隊友 ${teammate.name}（默契 ${bond}）` : ""}`; });
     const latest=this.aiWorld.agents.filter(agent=>agent.lastHuntSummary).sort((a,b)=>(b.lastHuntMinute??-1)-(a.lastHuntMinute??-1))[0];
     const battleLog=latest?.lastHuntEvents?.slice(-3).join("\\n");
     const rewards=latest?`累計 ${latest.adventureXp??0} EXP｜${latest.adventureGold??0} 金幣`:"";

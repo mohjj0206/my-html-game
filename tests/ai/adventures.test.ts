@@ -36,6 +36,20 @@ describe("AI autonomous adventures",()=>{
   });
 
 
+  it("pairs trusted hunters before strangers using reciprocal relationship scores",()=>{
+    const agents=createAiWorld(0).agents.map((agent,index)=>({...agent,zone:"forest" as const,activity:index<4?"hunt" as const:"rest" as const}));
+    const aria=agents.find(agent=>agent.id==="aria")!;
+    const borin=agents.find(agent=>agent.id==="borin")!;
+    const celeste=agents.find(agent=>agent.id==="celeste")!;
+    const darin=agents.find(agent=>agent.id==="darin")!;
+    aria.relationships={borin:45,celeste:8};
+    borin.relationships={aria:35,celeste:0};
+    celeste.relationships={aria:8,darin:0};
+    const paired=assignHuntingParties(agents);
+    expect(paired.find(agent=>agent.id==="aria")?.partyId).toBe(paired.find(agent=>agent.id==="borin")?.partyId);
+    expect(paired.find(agent=>agent.id==="celeste")?.partyId).toBe(paired.find(agent=>agent.id==="darin")?.partyId);
+  });
+
   it("shares one deterministic party encounter and does not duplicate loot",()=>{
     const world=createAiWorld(0);
     const first={...world.agents.find(a=>a.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8}};
@@ -46,6 +60,10 @@ describe("AI autonomous adventures",()=>{
     expect(one[0].adventureXp).toBe(one[1].adventureXp);
     expect((one[0].adventureLoot??[]).length+(one[1].adventureLoot??[]).length).toBeLessThanOrEqual(1);
     expect(one.every(agent=>agent.completedHunts===1)).toBe(true);
+    expect(one[0].relationships?.[one[1].id]).toBe(4);
+    expect(one[1].relationships?.[one[0].id]).toBe(4);
+    expect(one[0].memories?.at(-1)).toContain(one[1].name);
+    expect(one[1].memories?.at(-1)).toContain(one[0].name);
   });
 
   it("uses class roles in deterministic party combat and records a battle log",()=>{

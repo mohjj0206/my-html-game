@@ -82,13 +82,26 @@ export function resolveAgentHunt(agent: Agent, monsterId: MonsterId, encounterId
 
 /** Forms stable two-person hunting parties from agents currently assigned to forest hunts. */
 export function assignHuntingParties(agents: readonly Agent[]): Agent[] {
-  const hunters = agents.filter(agent => agent.zone === "forest" && agent.activity === "hunt")
+  const remaining = agents.filter(agent => agent.zone === "forest" && agent.activity === "hunt")
     .slice().sort((a, b) => a.id.localeCompare(b.id));
-  const partyById = new Map<string, string | null>();
-  for (let index = 0; index < hunters.length; index += 2) {
-    const pair = hunters.slice(index, index + 2);
-    const partyId = pair.length === 2 ? `hunt-${pair[0].id}-${pair[1].id}` : null;
-    for (const agent of pair) partyById.set(agent.id, partyId);
+  const partyById = new Map<string, string | null>(remaining.map(agent => [agent.id, null]));
+  while (remaining.length >= 2) {
+    const candidates: { first: Agent; second: Agent; affinity: number }[] = [];
+    for (let i = 0; i < remaining.length; i += 1) {
+      for (let j = i + 1; j < remaining.length; j += 1) {
+        const first = remaining[i], second = remaining[j];
+        const affinity = (first.relationships?.[second.id] ?? 0) + (second.relationships?.[first.id] ?? 0);
+        candidates.push({ first, second, affinity });
+      }
+    }
+    candidates.sort((a, b) => b.affinity - a.affinity ||
+      a.first.id.localeCompare(b.first.id) || a.second.id.localeCompare(b.second.id));
+    const pair = candidates[0];
+    const partyId = `hunt-${pair.first.id}-${pair.second.id}`;
+    partyById.set(pair.first.id, partyId);
+    partyById.set(pair.second.id, partyId);
+    remaining.splice(remaining.indexOf(pair.second), 1);
+    remaining.splice(remaining.indexOf(pair.first), 1);
   }
   return agents.map(agent => ({ ...agent, partyId: partyById.get(agent.id) ?? null }));
 }
@@ -102,7 +115,10 @@ export function resolvePartyHunt(first:Agent,second:Agent,monsterId:MonsterId,en
  const shares=[Math.ceil(loot.gold/2),Math.floor(loot.gold/2)];
  const updated=battle.members.map((member,index):Agent=>{
   const progression=battle.won?grantExperience(member.character,battle.xp):null;
-  return {...member.agent,stamina:Math.max(0,member.agent.stamina-(battle.won?14:22)),morale:Math.max(0,Math.min(100,member.agent.morale+(battle.won?5:-8))),supplies:Math.max(0,member.agent.supplies-1),completedHunts:member.agent.completedHunts+(battle.won?1:0),adventureWins:(member.agent.adventureWins??0)+(battle.won?1:0),adventureLevel:progression?.character.level??member.character.level,adventureXp:(member.agent.adventureXp??0)+battle.xp,adventureGold:(member.agent.adventureGold??0)+shares[index],adventureLoot:index===0&&loot.item?[...(member.agent.adventureLoot??[]),loot.item].slice(-20):[...(member.agent.adventureLoot??[])],lastHuntSummary:ordered[0].name+"與"+ordered[1].name+(battle.won?"以職業分工擊敗":"遭")+battle.monsterName+(battle.won?"，各得 "+battle.xp+" EXP。":"擊退，隊伍撤退整補。"),lastHuntWon:battle.won,lastHuntEvents:battle.events.slice(-20)};
+  const teammate=ordered[1-index];
+  const bond=(member.agent.relationships?.[teammate.id]??0)+(battle.won?4:-2);
+  const memory=`第${encounterId}次共同狩獵：與${teammate.name}${battle.won?"並肩獲勝，默契提升。":"一同撤退，記住這次挫折。"}`;
+  return {...member.agent,stamina:Math.max(0,member.agent.stamina-(battle.won?14:22)),morale:Math.max(0,Math.min(100,member.agent.morale+(battle.won?5:-8))),supplies:Math.max(0,member.agent.supplies-1),completedHunts:member.agent.completedHunts+(battle.won?1:0),adventureWins:(member.agent.adventureWins??0)+(battle.won?1:0),adventureLevel:progression?.character.level??member.character.level,adventureXp:(member.agent.adventureXp??0)+battle.xp,adventureGold:(member.agent.adventureGold??0)+shares[index],adventureLoot:index===0&&loot.item?[...(member.agent.adventureLoot??[]),loot.item].slice(-20):[...(member.agent.adventureLoot??[])],relationships:{...(member.agent.relationships??{}),[teammate.id]:Math.max(-100,Math.min(100,bond))},memories:[...(member.agent.memories??[]),memory].slice(-12),lastHuntSummary:ordered[0].name+"與"+ordered[1].name+(battle.won?"以職業分工擊敗":"遭")+battle.monsterName+(battle.won?"，各得 "+battle.xp+" EXP。":"擊退，隊伍撤退整補。"),lastHuntWon:battle.won,lastHuntEvents:battle.events.slice(-20)};
  });
  return first.id===ordered[0].id?[updated[0],updated[1]]:[updated[1],updated[0]];
 }
