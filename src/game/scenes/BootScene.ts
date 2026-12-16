@@ -2,6 +2,8 @@ import Phaser from "phaser";
 import { createCharacter } from "../../core/character/character";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { buildPlayerGreeting, interactWithAgent, relationshipLabel, type PlayerInteractionChoice } from "../../core/ai/social";
+import { dismissPlayerParty, findPlayerCompanionFollowTile, inviteAgentToPlayerParty, type PlayerPartyState } from "../../core/ai/playerParty";
+import { FOREST_START } from "../../core/world/forest";
 import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
 import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
@@ -27,13 +29,14 @@ export class BootScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Container;
   private playerTile: TilePoint = { col: 10, row: 8 };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "ONE" | "TWO" | "THREE" | "FOUR", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "ONE" | "TWO" | "THREE" | "FOUR" | "FIVE" | "SIX", Phaser.Input.Keyboard.Key>;
   private interactKey!: Phaser.Input.Keyboard.Key;
   private escapeKey!: Phaser.Input.Keyboard.Key;
   private forestKey!: Phaser.Input.Keyboard.Key;
   private residents: ResidentActor[] = [];
   private questJournal!: QuestJournal;
   private aiWorld!: AiWorldState;
+  private playerParty: PlayerPartyState | null = null;
   private aiPanel!: Phaser.GameObjects.Text;
   private aiActors = new Map<string, Phaser.GameObjects.Container>();
   private nextAiTickAt = 0;
@@ -54,8 +57,9 @@ export class BootScene extends Phaser.Scene {
     if (!this.registry.get("questJournal")) this.registry.set("questJournal", saved?.quests ?? createQuestJournal());
     this.questJournal = this.registry.get("questJournal") as QuestJournal;
     this.aiWorld = settleAiOffline(saved?.aiWorld ?? createAiWorld(), Date.now());
+    this.playerParty = saved?.playerParty ?? null;
     this.registry.set("aiWorld", this.aiWorld);
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
     this.cameras.main.setBackgroundColor("#182820");
     this.drawWorld();
     this.createResidents();
@@ -78,6 +82,8 @@ export class BootScene extends Phaser.Scene {
         else if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.chooseAgentDialogue("help");
         else if (Phaser.Input.Keyboard.JustDown(this.keys.THREE)) this.chooseAgentDialogue("praise");
         else if (Phaser.Input.Keyboard.JustDown(this.keys.FOUR)) this.chooseAgentDialogue("insult");
+        else if (Phaser.Input.Keyboard.JustDown(this.keys.FIVE)) this.inviteDialogueAgent();
+        else if (Phaser.Input.Keyboard.JustDown(this.keys.SIX)) this.dismissDialogueAgent();
         else if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) this.closeDialogue();
       } else if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.closeDialogue();
@@ -86,7 +92,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
-      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
+      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
       this.scene.start("ForestScene");
       return;
     }
@@ -111,7 +117,9 @@ export class BootScene extends Phaser.Scene {
       ONE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       TWO: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
       THREE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.THREE),
-      FOUR: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR)
+      FOUR: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR),
+      FIVE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FIVE),
+      SIX: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SIX)
     };
     this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
@@ -397,11 +405,68 @@ export class BootScene extends Phaser.Scene {
     if (!target) return;
     if (this.residents.some(resident => keyOf(resident.tile) === keyOf(target))) return;
     this.playerTile = target;
+    this.updatePartyFollow();
     const point = tileToScreen(target);
     this.tweens.add({
       targets: this.player, x: point.x, y: point.y - 4, duration: 115, ease: "Sine.Out",
       onStart: () => this.player.setDepth(point.y + 30)
     });
+  }
+
+
+  private inviteDialogueAgent(): void {
+    if(!this.dialogueAgentId)return;
+    const agent=this.aiWorld.agents.find(item=>item.id===this.dialogueAgentId);
+    if(!agent)return;
+    const result=inviteAgentToPlayerParty(agent,{zone:"village",tile:this.playerTile},this.aiWorld.worldMinute,this.playerParty);
+    this.dialogueText.setText(result.reason+"\\n\\n"+(result.accepted?"隊伍已成立。前往森林時，隊友會一同出發。":"可以先透過交談建立信任，再嘗試邀請。")+"\\n\\nE / ESC 關閉");
+    if(result.accepted){
+      this.playerParty=result.state;
+      this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?result.agent:item)};
+      this.registry.set("aiWorld",this.aiWorld);
+      this.registry.set("playerParty",this.playerParty);
+      this.refreshAiPanel();
+      saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,this.playerParty);
+    }
+  }
+
+  private dismissDialogueAgent(): void {
+    if(!this.dialogueAgentId||this.playerParty?.memberId!==this.dialogueAgentId){
+      this.dialogueText.setText("這位居民目前不是你的隊友。\\n\\nE / ESC 關閉");return;
+    }
+    const agent=this.aiWorld.agents.find(item=>item.id===this.dialogueAgentId);
+    if(!agent)return;
+    const result=dismissPlayerParty(this.playerParty,agent,this.aiWorld.worldMinute);
+    this.playerParty=result.state;
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?result.agent:item)};
+    this.registry.set("aiWorld",this.aiWorld);
+    this.registry.set("playerParty",null);
+    this.dialogueText.setText(result.reason+"\\n\\nE / ESC 關閉");
+    this.refreshAiPanel();
+    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,null);
+  }
+
+  private movePartyMemberToZone(zone:"village"|"forest"):void{
+    if(!this.playerParty)return;
+    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId);
+    if(!agent)return;
+    const tile=zone==="forest"?{col:9,row:8}:{col:9,row:8};
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,zone,tile,activity:"explore" as const,state:"traveling" as const}:item)};
+    this.registry.set("aiWorld",this.aiWorld);
+  }
+
+  private updatePartyFollow():void{
+    if(!this.playerParty)return;
+    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId&&item.zone==="village");
+    if(!agent)return;
+    const target=findPlayerCompanionFollowTile({zone:"village",tile:this.playerTile},[...this.residents.map(item=>item.tile),...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="village").map(item=>item.tile)]);
+    if(!target)return;
+    const blocked=new Set([...this.residents.map(item=>keyOf(item.tile)),...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="village").map(item=>keyOf(item.tile)),keyOf(this.playerTile)]);
+    const path=findPath(agent.tile,target,isWalkable,blocked);
+    if(!path.length)return;
+    const next=path[0];
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,tile:next}:item)};
+    this.syncAiActors();
   }
 
   private updateResidents(time: number): void {
