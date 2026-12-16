@@ -19,7 +19,7 @@ export interface CompanionOffenseResult {agent:Agent;player:Character;monster:Mo
 export function resolveCompanionOffense(source:Agent,player:Character,monster:MonsterState,companionTile:TilePoint,playerTile:TilePoint,monsterTile:TilePoint,minute:number):CompanionOffenseResult {
   const agent=initializeCompanionResources(source);
   const none=(message:string|null=null):CompanionOffenseResult=>({agent,player,monster,message,kind:"none",amount:0});
-  if(monster.hp<=0||agent.stamina<1||!ready(minute,agent.lastCompanionActionMinute))return none();
+  if(monster.hp<=0||agent.companionHp!<=0||agent.stamina<1||!ready(minute,agent.lastCompanionActionMinute))return none();
   if(distance(companionTile,playerTile)>3||distance(companionTile,monsterTile)>(agent.classId==="ranger"?3:2))return none();
   const level=Math.max(1,agent.adventureLevel??1);
   const defense=monster.defense;
