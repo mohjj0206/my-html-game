@@ -333,7 +333,8 @@ export class BootScene extends Phaser.Scene {
 
   private interactWithNearestResident(): void {
     const resident = this.nearestResident();
-    if (!resident) return;
+    if (!resident) { this.interactWithNearestAiAgent(); return; }
+    this.dialogueAgentId = null;
     const nameLabel = this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     nameLabel.setText(`${resident.definition.name} · ${resident.definition.role}`);
     if (resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available") {
