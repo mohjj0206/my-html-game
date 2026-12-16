@@ -4,7 +4,7 @@ import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../co
 import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
 import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
-import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
+import { createQuestJournal, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
 import type { PlayerLocation } from "../../core/save/save";
 import { AI_AGENT_DEFINITIONS, advanceAiWorldByElapsedTime, agentActivityLabel, createAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
