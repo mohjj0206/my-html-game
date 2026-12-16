@@ -108,6 +108,13 @@ describe("autonomous adventurer simulation",()=>{
   expect(insulted.relationship).toBe(-2);
   expect(insulted.agent.morale).toBeLessThan(helped.agent.morale);
  });
+ it("bounds AI personal memory to the latest twelve player and resident events",()=>{
+  let agent=createAiWorld(0).agents[0];
+  for(let minute=480;minute<720;minute+=10)agent=interactWithAgent(agent,"ask",minute).agent;
+  expect(agent.memories).toHaveLength(12);
+  expect(agent.memories?.[0]).toContain("第600分鐘");
+  expect(agent.relationships?.player).toBe(24);
+ });
  it("prevents repeated player interaction from farming relationship points",()=>{
   const agent=createAiWorld(0).agents[0];
   const first=interactWithAgent(agent,"help",500);

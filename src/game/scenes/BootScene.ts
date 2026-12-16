@@ -26,7 +26,7 @@ export class BootScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Container;
   private playerTile: TilePoint = { col: 10, row: 8 };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "ONE" | "TWO" | "THREE", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "ONE" | "TWO" | "THREE" | "FOUR", Phaser.Input.Keyboard.Key>;
   private interactKey!: Phaser.Input.Keyboard.Key;
   private escapeKey!: Phaser.Input.Keyboard.Key;
   private forestKey!: Phaser.Input.Keyboard.Key;
@@ -270,7 +270,7 @@ export class BootScene extends Phaser.Scene {
 
   private refreshAiPanel(): void {
     if (!this.aiPanel || !this.aiWorld) return;
-    const lines = this.aiWorld.agents.map(agent => `${agent.name}｜${agent.zone === "village" ? "晨曦村" : "幽暗森林"} · ${agentActivityLabel(agent.activity)} · 體力 ${agent.stamina} · 勝場 ${agent.adventureWins ?? 0} · 金幣 ${agent.adventureGold ?? 0}${agent.partyId ? " · 組隊" : ""}`);
+    const lines = this.aiWorld.agents.map(agent => `${agent.name}｜${agent.zone === "village" ? "晨曦村" : "幽暗森林"} · ${agentActivityLabel(agent.activity)} · 體力 ${agent.stamina} · 勝場 ${agent.adventureWins ?? 0} · 金幣 ${agent.adventureGold ?? 0}${agent.partyId ? " · 組隊" : ""}${agent.relationships?.player ? ` · 你：${relationshipLabel(agent.relationships.player)}` : ""}`);
     const hour = String(Math.floor(this.aiWorld.worldMinute / 60)).padStart(2, "0");
     const minute = String(this.aiWorld.worldMinute % 60).padStart(2, "0");
     const latest=this.aiWorld.agents.filter(agent=>agent.lastHuntSummary).sort((a,b)=>(b.lastHuntMinute??-1)-(a.lastHuntMinute??-1))[0];
