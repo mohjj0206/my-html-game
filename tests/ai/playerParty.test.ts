@@ -51,7 +51,11 @@ describe("player and AI companion party",()=>{
     expect(isValidPlayerParty({...state,memberId:"unknown"},world)).toBe(false);
     const save=createGameSave(createCharacter(),createQuestJournal(),1234,world,state);
     expect(save.version).toBe(SAVE_VERSION);
-    expect(parseGameSave(JSON.stringify(save))?.playerParty).toEqual(state);
+    const loaded=parseGameSave(JSON.stringify(save));
+    expect(loaded?.playerParty).toEqual(state);
+    const loadedCompanion=loaded?.aiWorld.agents.find(agent=>agent.id===trusted.id);
+    expect(loadedCompanion?.companionHp).toBe(92);
+    expect(loadedCompanion?.companionMp).toBe(55);
     expect(isValidAiWorld(save.aiWorld)).toBe(true);
   });
   it("migrates version-two saves with an empty player party",()=>{
