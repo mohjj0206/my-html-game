@@ -17,7 +17,7 @@ export interface Agent {
   preferred:AgentActivity[]; tile:TilePoint; zone:"village"|"forest"; activity:AgentActivity;
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
-  adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; partyId?:string|null;
+  adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -157,6 +157,7 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.adventureGold===undefined||Number.isInteger(a.adventureGold)&&a.adventureGold>=0)&&
    (a.adventureLoot===undefined||Array.isArray(a.adventureLoot)&&a.adventureLoot.every(item=>typeof item==="string"))&&
    (a.lastHuntSummary===undefined||typeof a.lastHuntSummary==="string")&&
+   (a.lastHuntEvents===undefined||Array.isArray(a.lastHuntEvents)&&a.lastHuntEvents.length<=30&&a.lastHuntEvents.every(item=>typeof item==="string"))&&
    (a.lastHuntWon===undefined||typeof a.lastHuntWon==="boolean")&&
    (a.partyId===undefined||a.partyId===null||typeof a.partyId==="string"));
 }

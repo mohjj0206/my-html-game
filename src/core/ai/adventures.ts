@@ -1,5 +1,6 @@
 import type { Agent } from "./agents";
 import { createCharacter } from "../character/character";
+import { simulatePartyCombat } from "./tactics";
 import { playerAttack, monsterAttack, skillForClass } from "../combat/combat";
 import { createMonster, type MonsterId } from "../combat/monsters";
 import { grantExperience, rollLoot } from "../progression/progression";
@@ -94,36 +95,16 @@ export function assignHuntingParties(agents: readonly Agent[]): Agent[] {
 
 
 /** Resolves one shared encounter for a paired hunt and splits guaranteed rewards exactly once. */
-export function resolvePartyHunt(first: Agent, second: Agent, monsterId: MonsterId, encounterId: string): [Agent, Agent] {
-  const [leader, partner] = [first, second].sort((a, b) => a.id.localeCompare(b.id));
-  const result = resolveAgentHunt(leader, monsterId, encounterId);
-  const partnerBase = createCharacter(partner.classId, partner.name);
-  const partnerLevel = partner.adventureLevel ?? 1;
-  const partnerProgress = result.won ? grantExperience({
-    ...partnerBase, level: partnerLevel,
-    xp: (partner.adventureXp ?? 0) % (partnerLevel * 100),
-    xpToNext: partnerLevel * 100
-  }, result.xp) : null;
-  const leaderGold = Math.ceil(result.gold / 2);
-  const partnerGold = result.gold - leaderGold;
-  const summary = result.won
-    ? `${leader.name}與${partner.name}合作擊敗${result.monster}，隊伍取得 ${result.xp} EXP、${result.gold} 金幣。`
-    : `${leader.name}與${partner.name}未能擊敗${result.monster}，隊伍撤退。`;
-  const leaderAgent: Agent = { ...result.agent, adventureGold: (leader.adventureGold ?? 0) + leaderGold, lastHuntSummary: summary, lastHuntWon: result.won };
-  const partnerAgent: Agent = {
-    ...partner,
-    stamina: Math.max(0, partner.stamina - (result.won ? 14 : 22)),
-    morale: Math.max(0, Math.min(100, partner.morale + (result.won ? 5 : -8))),
-    supplies: Math.max(0, partner.supplies - 1),
-    completedHunts: partner.completedHunts + (result.won ? 1 : 0),
-    adventureWins: (partner.adventureWins ?? 0) + (result.won ? 1 : 0),
-    adventureLevel: partnerProgress?.character.level ?? partnerLevel,
-    adventureXp: (partner.adventureXp ?? 0) + result.xp,
-    adventureGold: (partner.adventureGold ?? 0) + partnerGold,
-    lastHuntSummary: summary,
-    lastHuntWon: result.won
-  };
-  return first.id === leader.id ? [leaderAgent, partnerAgent] : [partnerAgent, leaderAgent];
+export function resolvePartyHunt(first:Agent,second:Agent,monsterId:MonsterId,encounterId:string):[Agent,Agent] {
+ const ordered=[first,second].sort((a,b)=>a.id.localeCompare(b.id)) as [Agent,Agent];
+ const battle=simulatePartyCombat(ordered,monsterId);
+ const loot=battle.won?rollLoot(createMonster(monsterId),seeded(encounterId+":party-loot")):{gold:0,item:null};
+ const shares=[Math.ceil(loot.gold/2),Math.floor(loot.gold/2)];
+ const updated=battle.members.map((member,index):Agent=>{
+  const progression=battle.won?grantExperience(member.character,battle.xp):null;
+  return {...member.agent,stamina:Math.max(0,member.agent.stamina-(battle.won?14:22)),morale:Math.max(0,Math.min(100,member.agent.morale+(battle.won?5:-8))),supplies:Math.max(0,member.agent.supplies-1),completedHunts:member.agent.completedHunts+(battle.won?1:0),adventureWins:(member.agent.adventureWins??0)+(battle.won?1:0),adventureLevel:progression?.character.level??member.character.level,adventureXp:(member.agent.adventureXp??0)+battle.xp,adventureGold:(member.agent.adventureGold??0)+shares[index],adventureLoot:index===0&&loot.item?[...(member.agent.adventureLoot??[]),loot.item].slice(-20):[...(member.agent.adventureLoot??[])],lastHuntSummary:ordered[0].name+"與"+ordered[1].name+(battle.won?"以職業分工擊敗":"遭")+battle.monsterName+(battle.won?"，各得 "+battle.xp+" EXP。":"擊退，隊伍撤退整補。"),lastHuntWon:battle.won,lastHuntEvents:battle.events.slice(-20)};
+ });
+ return first.id===ordered[0].id?[updated[0],updated[1]]:[updated[1],updated[0]];
 }
 
 /** Applies a paired encounter only when both hunters are adjacent and their cooldowns have elapsed. */
