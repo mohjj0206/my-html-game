@@ -56,6 +56,17 @@ describe("AI autonomous adventures",()=>{
     expect(paired.every(agent=>agent.partyId===null)).toBe(true);
   });
 
+  it("never assigns or settles a hunting party with an unconscious companion",()=>{
+    const world=createAiWorld(0);
+    const warrior={...world.agents.find(agent=>agent.classId==="warrior")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},companionHp:0,companionMp:0,companionDownUntilMinute:630};
+    const mage={...world.agents.find(agent=>agent.classId==="mage")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:9},companionHp:40,companionMp:30};
+    const assigned=assignHuntingParties([warrior,mage]);
+    expect(assigned.every(agent=>agent.partyId===null)).toBe(true);
+    const settled=resolveReadyPartyHunts([warrior,mage],600);
+    expect(settled.every(agent=>agent.lastHuntMinute===undefined)).toBe(true);
+    expect(settled.map(agent=>agent.adventureXp)).toEqual([warrior.adventureXp,mage.adventureXp]);
+  });
+
   it("shares one deterministic party encounter and does not duplicate loot",()=>{
     const world=createAiWorld(0);
     const first={...world.agents.find(a=>a.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8}};
