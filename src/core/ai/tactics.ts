@@ -1,7 +1,6 @@
 import { createCharacter, type Character } from "../character/character";
 import { playerAttack, monsterAttack, skillForClass } from "../combat/combat";
 import { createMonster, type MonsterId } from "../combat/monsters";
-import { grantExperience } from "../progression/progression";
 import type { Agent } from "./agents";
 export interface PartyCombatResult { won:boolean; rounds:number; monsterName:string; xp:number; members:Array<{agent:Agent;character:Character}>; events:string[]; }
 function characterFor(agent:Agent):Character {
