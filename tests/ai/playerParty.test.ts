@@ -1,67 +1,81 @@
 import {describe,expect,it} from "vitest";
 import {createAiWorld,isValidAiWorld} from "../../src/core/ai/agents";
-import {findPlayerCompanionFollowTile,inviteAgentToPlayerParty,dismissPlayerParty,isValidPlayerParty} from "../../src/core/ai/playerParty";
+import {findPlayerCompanionFollowTile,inviteAgentToPlayerParty,dismissPlayerParty,isValidPlayerParty,PLAYER_PARTY_LIMIT} from "../../src/core/ai/playerParty";
 import {createCharacter} from "../../src/core/character/character";
 import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
 
 describe("player and AI companion party",()=>{
-  const world=createAiWorld(0);
-  const trusted={...world.agents[0],zone:"village" as const,tile:{col:10,row:8},stamina:80,morale:70,relationships:{player:25}};
-  const player={zone:"village" as const,tile:{col:10,row:9}};
-  it("accepts a nearby trusted and rested resident and records the invitation",()=>{
-    const result=inviteAgentToPlayerParty(trusted,player,500,null);
-    expect(result.accepted).toBe(true);
-    expect(result.state?.memberId).toBe(trusted.id);
-    expect(result.agent.memories?.at(-1)).toContain("接受");
-    expect(result.agent.companionHp).toBe(92);
-    expect(result.agent.companionMp).toBe(55);
-  });
-  it("explains refusal when trust, stamina, morale, distance or activity is unsuitable",()=>{
-    expect(inviteAgentToPlayerParty({...trusted,relationships:{player:0}},player,500,null).reason).toContain("不夠熟悉");
-    expect(inviteAgentToPlayerParty({...trusted,stamina:10},player,500,null).reason).toContain("體力不足");
-    expect(inviteAgentToPlayerParty({...trusted,morale:10},player,500,null).reason).toContain("心情不佳");
-    expect(inviteAgentToPlayerParty({...trusted,activity:"return"},player,500,null).reason).toContain("返回");
-    expect(inviteAgentToPlayerParty(trusted,{...player,tile:{col:1,row:1}},500,null).reason).toContain("距離太遠");
-  });
-  it("prevents a second party member and rate-limits repeated invitations",()=>{
-    const existing={memberId:"borin",joinedAt:480,lastInviteAt:480};
-    expect(inviteAgentToPlayerParty(trusted,player,500,existing).reason).toContain("已有隊友");
-    const first=inviteAgentToPlayerParty(trusted,player,500,null);
-    expect(inviteAgentToPlayerParty(first.agent,player,510,null).reason).toContain("時間考慮");
-  });
-  it("dismisses only the current member without erasing relationship or cooldown",()=>{
-    const first=inviteAgentToPlayerParty(trusted,player,500,null);
-    const dismissed=dismissPlayerParty(first.state,first.agent,520);
-    expect(dismissed.accepted).toBe(true);
-    expect(dismissed.state).toBeNull();
-    expect(dismissed.agent.relationships?.player).toBe(25);
-    expect(inviteAgentToPlayerParty(dismissed.agent,player,525,null).reason).toContain("時間考慮");
-  });
-  it("chooses a free adjacent walkable follow tile and rejects fully blocked surroundings",()=>{
-    const target=findPlayerCompanionFollowTile(player);
-    expect(target).not.toBeNull();
-    const blocked=[{col:11,row:10},{col:9,row:10},{col:11,row:8},{col:9,row:8}];
-    expect(findPlayerCompanionFollowTile(player,blocked)).toBeNull();
-    expect(target).toBeTruthy();
-  });
-  it("validates party references and persists party state in version-three saves",()=>{
-    const state={memberId:trusted.id,joinedAt:500,lastInviteAt:500};
-    expect(isValidPlayerParty(state,world)).toBe(true);
-    expect(isValidPlayerParty({...state,memberId:"unknown"},world)).toBe(false);
-    const save=createGameSave(createCharacter(),createQuestJournal(),1234,world,state);
-    expect(save.version).toBe(SAVE_VERSION);
-    const loaded=parseGameSave(JSON.stringify(save));
-    expect(loaded?.playerParty).toEqual(state);
-    const loadedCompanion=loaded?.aiWorld.agents.find(agent=>agent.id===trusted.id);
-    expect(loadedCompanion?.companionHp).toBe(92);
-    expect(loadedCompanion?.companionMp).toBe(55);
-    expect(isValidAiWorld(save.aiWorld)).toBe(true);
-  });
-  it("migrates version-two saves with an empty player party",()=>{
-    const v2={version:2,savedAt:1234,character:createCharacter(),quests:createQuestJournal(),aiWorld:world};
-    const migrated=parseGameSave(JSON.stringify(v2));
-    expect(migrated?.version).toBe(3);
-    expect(migrated?.playerParty).toBeNull();
-  });
+ const world=createAiWorld(0);
+ const trusted=(index=0)=>({...world.agents[index],zone:"village" as const,tile:{col:10+index,row:8},stamina:80,morale:70,relationships:{player:25}});
+ const player={zone:"village" as const,tile:{col:10,row:9}};
+ it("accepts nearby trusted residents and initializes their class resources",()=>{
+  const result=inviteAgentToPlayerParty(trusted(),player,500,null);
+  expect(result.accepted).toBe(true);
+  expect(result.state?.memberIds).toEqual([world.agents[0].id]);
+  expect(result.state?.memberId).toBe(world.agents[0].id);
+  expect(result.agent.memories?.at(-1)).toContain("接受");
+  expect(result.agent.companionHp).toBe(92);
+  expect(result.agent.companionMp).toBe(55);
+ });
+ it("explains refusal when trust, stamina, morale, distance or activity is unsuitable",()=>{
+  expect(inviteAgentToPlayerParty({...trusted(),relationships:{player:0}},player,500,null).reason).toContain("不夠熟悉");
+  expect(inviteAgentToPlayerParty({...trusted(),stamina:10},player,500,null).reason).toContain("體力不足");
+  expect(inviteAgentToPlayerParty({...trusted(),morale:10},player,500,null).reason).toContain("心情不佳");
+  expect(inviteAgentToPlayerParty({...trusted(),activity:"return"},player,500,null).reason).toContain("返回");
+  expect(inviteAgentToPlayerParty(trusted(),{...player,tile:{col:1,row:1}},500,null).reason).toContain("距離太遠");
+ });
+ it("supports three companions and rejects a fourth or duplicate member",()=>{
+  let state=null;
+  for(let i=0;i<PLAYER_PARTY_LIMIT;i++){
+   const result=inviteAgentToPlayerParty(trusted(i),player,500+i,nullOrState(state));
+   expect(result.accepted).toBe(true);state=result.state;
+  }
+  const full=inviteAgentToPlayerParty(trusted(3),player,510,state);
+  expect(full.accepted).toBe(false);
+  expect(full.reason).toContain("隊伍已滿");
+  const duplicate=inviteAgentToPlayerParty(trusted(0),player,510,state);
+  expect(duplicate.reason).toContain("已經在");
+ });
+ it("enforces per-resident invitation cooldown",()=>{
+  const first=inviteAgentToPlayerParty(trusted(),player,500,null);
+  expect(inviteAgentToPlayerParty(first.agent,player,510,null).reason).toContain("時間考慮");
+ });
+ it("dismisses one selected member while retaining the rest of the party",()=>{
+  let state=null;
+  for(let i=0;i<3;i++)state=inviteAgentToPlayerParty(trusted(i),player,500+i,state).state;
+  const dismissed=dismissPlayerParty(state,{...trusted(1),companionHp:76,companionMp:90},530);
+  expect(dismissed.accepted).toBe(true);
+  expect(dismissed.state?.memberIds).toEqual([world.agents[0].id,world.agents[2].id]);
+  expect(dismissed.state?.memberId).toBe(world.agents[0].id);
+  expect(dismissed.agent.relationships?.player).toBe(25);
+  expect(dismissPlayerParty(dismissed.state,{...trusted(1)},531).accepted).toBe(false);
+ });
+ it("chooses a free adjacent walkable follow tile and rejects fully blocked surroundings",()=>{
+  expect(findPlayerCompanionFollowTile(player)).not.toBeNull();
+  const blocked=[{col:11,row:10},{col:9,row:10},{col:11,row:8},{col:9,row:8},{col:11,row:9},{col:9,row:9},{col:10,row:10},{col:10,row:8}];
+  expect(findPlayerCompanionFollowTile(player,blocked)).toBeNull();
+ });
+ it("validates and persists a multi-member party in version-four saves",()=>{
+  let state=null;
+  for(let i=0;i<3;i++)state=inviteAgentToPlayerParty(trusted(i),player,500+i,state).state;
+  expect(isValidPlayerParty(state,world)).toBe(true);
+  expect(isValidPlayerParty({...state,memberIds:[...state!.memberIds,"unknown"]},world)).toBe(false);
+  const save=createGameSave(createCharacter(),createQuestJournal(),1234,world,state);
+  expect(save.version).toBe(SAVE_VERSION);
+  const loaded=parseGameSave(JSON.stringify(save));
+  expect(loaded?.playerParty?.memberIds).toEqual(state?.memberIds);
+  expect(loaded?.aiWorld.agents.filter(agent=>state?.memberIds.includes(agent.id)).every(agent=>agent.companionHp!==undefined&&agent.companionMp!==undefined)).toBe(true);
+  expect(isValidAiWorld(save.aiWorld)).toBe(true);
+ });
+ it("migrates version-three single-member saves and version-two saves",()=>{
+  const legacyParty={memberId:world.agents[0].id,joinedAt:500,lastInviteAt:500};
+  const v3={version:3,savedAt:1234,character:createCharacter(),quests:createQuestJournal(),aiWorld:world,playerParty:legacyParty};
+  const migrated=parseGameSave(JSON.stringify(v3));
+  expect(migrated?.version).toBe(4);
+  expect(migrated?.playerParty?.memberIds).toEqual([world.agents[0].id]);
+  const v2={version:2,savedAt:1234,character:createCharacter(),quests:createQuestJournal(),aiWorld:world};
+  expect(parseGameSave(JSON.stringify(v2))?.playerParty).toBeNull();
+ });
 });
+function nullOrState<T>(state:T|null):T|null{return state;}
