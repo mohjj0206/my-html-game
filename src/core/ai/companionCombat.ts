@@ -11,6 +11,7 @@ const baseMp=(classId:Agent["classId"])=>classId==="mage"?90:classId==="ranger"?
 export const companionMaxHp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseHp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*12;
 export const companionMaxMp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseMp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*6;
 const ready=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=1;
+const skillReady=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=4;
 
 export function initializeCompanionResources(agent:Agent):Agent {
   return {...agent,companionHp:Math.min(agent.companionHp??companionMaxHp(agent),companionMaxHp(agent)),companionMp:Math.min(agent.companionMp??companionMaxMp(agent),companionMaxMp(agent))};
@@ -26,19 +27,22 @@ export function resolveCompanionOffense(source:Agent,player:Character,monster:Mo
   if(distance(companionTile,playerTile)>3||distance(companionTile,monsterTile)>(agent.classId==="ranger"?3:2))return none();
   const level=Math.max(1,agent.adventureLevel??1);
   const defense=monster.defense;
-  if(agent.classId==="mage"&&player.hp<=Math.floor(player.maxHp*0.65)&&agent.companionMp!>=18){
+  if(agent.classId==="mage"&&player.hp<=Math.floor(player.maxHp*0.65)&&agent.companionMp!>=18&&skillReady(minute,agent.lastCompanionSkillMinute)){
     const healed=Math.min(26,player.maxHp-player.hp);
-    if(healed>0)return {agent:{...agent,companionMp:agent.companionMp!-18,stamina:clamp(agent.stamina-1,0,100),lastCompanionActionMinute:minute,memories:[...(agent.memories??[]),"在戰鬥中施放治療術，替你恢復 "+healed+" HP。"].slice(-12)},
+    if(healed>0)return {agent:{...agent,companionMp:agent.companionMp!-18,stamina:clamp(agent.stamina-1,0,100),lastCompanionActionMinute:minute,lastCompanionSkillMinute:minute,memories:[...(agent.memories??[]),"在戰鬥中施放治療術，替你恢復 "+healed+" HP。"].slice(-12)},
       player:{...player,hp:player.hp+healed},monster,message:agent.name+"施放治療術，恢復你 "+healed+" HP。",kind:"heal",amount:healed};
   }
   if(agent.classId==="mage"&&agent.companionMp!<12)return none(agent.name+"的魔力不足，暫時無法施法。");
+  const usesSkill=skillReady(minute,agent.lastCompanionSkillMinute)&&agent.stamina>=(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2)&&(agent.classId!=="mage"||agent.companionMp!>=12);
   const raw=(agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2)+companionEquipmentBonuses(agent).attack;
-  const damage=Math.max(1,Math.floor(raw-defense*(agent.classId==="mage"?0.7:1)));
+  const damage=Math.max(1,Math.floor(raw*(usesSkill?(agent.classId==="warrior"?1.65:agent.classId==="ranger"?1.75:1.4):1)-defense*(agent.classId==="mage"?0.7:1)));
   const mpCost=agent.classId==="mage"?12:0;
-  const staminaCost=agent.classId==="warrior"?3:2;
+  const staminaCost=usesSkill?(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2):(agent.classId==="warrior"?3:2);
   const nextMonster={...monster,hp:Math.max(0,monster.hp-damage)};
-  const verb=agent.classId==="warrior"?"重斬":agent.classId==="ranger"?"精準射擊":"奧術飛彈";
-  return {agent:{...agent,companionMp:agent.companionMp!-mpCost,stamina:clamp(agent.stamina-staminaCost,0,100),lastCompanionActionMinute:minute,memories:[...(agent.memories??[]),"與你並肩作戰，施展"+verb+"造成 "+damage+" 傷害。"].slice(-12)},
+  const basicVerb=agent.classId==="warrior"?"重斬":agent.classId==="ranger"?"精準射擊":"奧術飛彈";
+  const skillVerb=agent.classId==="warrior"?"旋風斬":agent.classId==="ranger"?"穿透箭":"強化奧術";
+  const verb=usesSkill?skillVerb:basicVerb;
+  return {agent:{...agent,companionMp:agent.companionMp!-mpCost,stamina:clamp(agent.stamina-staminaCost,0,100),lastCompanionActionMinute:minute,...(usesSkill?{lastCompanionSkillMinute:minute}:{}),memories:[...(agent.memories??[]),"與你並肩作戰，施展"+verb+"造成 "+damage+" 傷害。"].slice(-12)},
     player,monster:nextMonster,message:agent.name+"使用「"+verb+"」，造成 "+damage+" 點傷害。",kind:"attack",amount:damage};
 }
 

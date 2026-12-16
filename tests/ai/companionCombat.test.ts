@@ -30,6 +30,25 @@ describe("class-role player companions",()=>{
     expect(result.agent.companionMp).toBe(72);
     expect(result.monster.hp).toBe(monster.hp);
   });
+  it("uses warrior signature skills with a four-minute cooldown and basic-attack fallback",()=>{
+    const warrior=initializeCompanionResources({...base,classId:"warrior",stamina:80});
+    const first=resolveCompanionOffense(warrior,player,monster,near,playerTile,monsterTile,500);
+    expect(first.message).toContain("旋風斬");
+    expect(first.agent.lastCompanionSkillMinute).toBe(500);
+    expect(first.agent.stamina).toBe(72);
+    const early=resolveCompanionOffense({...first.agent,lastCompanionActionMinute:499},player,first.monster,near,playerTile,monsterTile,502);
+    expect(early.message).toContain("重斬");
+    expect(early.agent.lastCompanionSkillMinute).toBe(500);
+    const readyAgain=resolveCompanionOffense({...early.agent,lastCompanionActionMinute:503},player,early.monster,near,playerTile,monsterTile,504);
+    expect(readyAgain.message).toContain("旋風斬");
+  });
+  it("validates the persisted companion skill cooldown timestamp",()=>{
+    const world=createAiWorld(0);
+    world.agents[0]={...world.agents[0],lastCompanionSkillMinute:1439};
+    expect(isValidAiWorld(world)).toBe(true);
+    world.agents[0]={...world.agents[0],lastCompanionSkillMinute:1440};
+    expect(isValidAiWorld(world)).toBe(false);
+  });
   it("lets a mage cast an arcane bolt when healing is not needed",()=>{
     const mage=initializeCompanionResources({...base,classId:"mage",stamina:80});
     const result=resolveCompanionOffense(mage,player,monster,near,playerTile,monsterTile,500);

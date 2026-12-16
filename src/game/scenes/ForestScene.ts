@@ -8,7 +8,7 @@ import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type Qu
 import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
-import { findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
+import { dismissPlayerParty, findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
 import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard, companionMaxHp, companionMaxMp } from "../../core/ai/companionCombat";
 import { awardPartyExperience } from "../../core/ai/companionProgression";
 import { equipCompanionItem } from "../../core/ai/companionEquipment";
@@ -30,7 +30,7 @@ export class ForestScene extends Phaser.Scene {
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G" | "D", Phaser.Input.Keyboard.Key>;
   private statusText!: Phaser.GameObjects.Text;
   private monsterText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
@@ -96,6 +96,7 @@ export class ForestScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.equipFirstItem();
     if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.cyclePartyMember();
     if (Phaser.Input.Keyboard.JustDown(this.keys.G)) this.equipFirstCompanionItem();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.D)) this.dismissSelectedCompanion();
     if (Phaser.Input.Keyboard.JustDown(this.keys.P)) this.useFirstPotion();
     if (time >= this.nextPlayerMoveAt) {
       const direction = this.readDirection();
@@ -122,7 +123,8 @@ export class ForestScene extends Phaser.Scene {
       P: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P),
       I: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I),
       B: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.B),
-      G: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.G)
+      G: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.G),
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
     };
   }
 
@@ -219,7 +221,7 @@ export class ForestScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f1c1a4",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setScrollFactor(0).setDepth(2001);
-    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 自己裝備｜B 選隊友｜G 隊友裝備｜P 藥水｜I 背包｜C 職業｜R 返回", {
+    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 自己裝備｜B 選隊友｜G 隊友裝備｜D 隊友離隊｜P 藥水｜I 背包｜C 職業｜R 返回", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
@@ -521,6 +523,19 @@ export class ForestScene extends Phaser.Scene {
     this.refreshHud();
   }
 
+  private dismissSelectedCompanion(): void {
+    const selected=this.playerParty?.memberIds.includes(this.selectedPartyMemberId??"")?this.aiWorld.agents.find(agent=>agent.id===this.selectedPartyMemberId):undefined;
+    if(!this.playerParty||!selected){this.addLog("請先按 B 選擇一名隊友。");return;}
+    const result=dismissPlayerParty(this.playerParty,selected,this.aiWorld.worldMinute);
+    if(!result.accepted){this.addLog(result.reason);return;}
+    this.playerParty=result.state;
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===selected.id?{...result.agent,activity:"social" as const,state:"idle" as const}:agent)};
+    this.selectedPartyMemberId=this.playerParty?.memberIds[0]??null;
+    this.addLog(result.reason);
+    this.syncAiActors();
+    this.refreshHud();
+  }
+
   private equipFirstCompanionItem(): void {
     const members=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
     if(!members.length){this.addLog("目前沒有可裝備的隊友。");return;}
@@ -586,7 +601,7 @@ export class ForestScene extends Phaser.Scene {
     const armor = this.character.equipment.armor ?? "無";
     this.inventoryText.setVisible(this.inventoryOpen);
     this.inventoryText.setText(
-      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜G 將第一件裝備交給隊友｜E 自己裝備｜P 使用藥水`
+      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜G 將第一件裝備交給隊友｜D 讓選取隊友離隊｜E 自己裝備｜P 使用藥水`
     );
     this.monsterText.setText(this.monsterState.hp > 0
       ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`
