@@ -496,7 +496,7 @@ export class ForestScene extends Phaser.Scene {
   }
 
   private attack(useSkill: boolean, time: number): void {
-    if (this.monsterState.hp <= 0) return;
+    if (time < this.nextAttackAt || this.monsterState.hp <= 0) return;
     if (distance(this.playerTile, this.monsterTile) > 2) {
       this.addLog("敵人還在攻擊範圍之外，靠近一些。");
       return;
