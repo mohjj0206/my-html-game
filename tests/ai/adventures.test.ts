@@ -79,7 +79,7 @@ describe("AI autonomous adventures",()=>{
     const baseline=simulatePartyCombat([baseWarrior,mage],"wolf");
     const aggressive=simulatePartyCombat([{...baseWarrior,equipment:{weapon:"鐵劍",armor:null},combatTactic:"aggressive"},mage],"wolf");
     const defensive=simulatePartyCombat([{...baseWarrior,equipment:{weapon:null,armor:"皮革護甲"},combatTactic:"defensive"},mage],"wolf");
-    const warriorDamage=(events:string[])=>events.filter(event=>event.startsWith(baseWarrior.name)&&event.includes("造成")).map(event=>Number(event.match(/造成 (\\d+) 傷害/)?.[1]??0));
+    const warriorDamage=(events:string[])=>events.filter(event=>event.startsWith(baseWarrior.name)&&event.includes("造成")).map(event=>Number(event.match(/造成 (\d+) 傷害/)?.[1]??0));
     expect(warriorDamage(aggressive.events)[0]).toBeGreaterThan(warriorDamage(baseline.events)[0]);
     const baselineWarrior=baseline.members.find(member=>member.agent.id===baseWarrior.id)!;
     const defensiveWarrior=defensive.members.find(member=>member.agent.id===baseWarrior.id)!;
