@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { GAME_HEIGHT, GAME_WIDTH } from "../config";
+import { GAME_WIDTH } from "../config";
 export class BootScene extends Phaser.Scene {
   constructor() { super("BootScene"); }
   create(): void {
