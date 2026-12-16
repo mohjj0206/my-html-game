@@ -40,7 +40,7 @@ const playerResponses:Record<PlayerInteractionChoice,(agent:Agent)=>string>={
  ask:agent=>agent.classId==="mage"?"我最近正在研究森林裡的古老符文，也許下次能告訴你更多。":"最近森林的動靜不少，我會把值得注意的事告訴你。",
  help:agent=>agent.classId==="warrior"?"有你的支援，我守護村莊時更安心了。":"謝謝你願意幫忙，我會記得這份情誼。",
  praise:agent=>agent.classId==="ranger"?"謝謝你的肯定，我會繼續做好巡察。":"聽到你的肯定，今天的辛苦都值得了。",
- insult:agent=>"如果你不願意尊重我，那我們暫時沒有什麼好談的。"
+ insult:()=>"如果你不願意尊重我，那我們暫時沒有什麼好談的。"
 };
 /** Applies one meaningful player choice to an AI resident; the world state remains authoritative. */
 export function interactWithAgent(agent:Agent,choice:PlayerInteractionChoice,minute:number):PlayerInteractionResult {

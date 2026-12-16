@@ -321,6 +321,13 @@ export class BootScene extends Phaser.Scene {
     return nearby[0]?.resident ?? null;
   }
 
+  private nearestAiAgent(): Agent | null {
+    return this.aiWorld.agents
+      .map(agent => ({ agent, distance: Math.abs(agent.tile.col - this.playerTile.col) + Math.abs(agent.tile.row - this.playerTile.row) }))
+      .filter(item => item.agent.zone === "village" && item.distance <= 3)
+      .sort((a, b) => a.distance - b.distance || a.agent.id.localeCompare(b.agent.id))[0]?.agent ?? null;
+  }
+
   private updatePrompt(): void {
     const resident = this.nearestResident();
     const agent = this.nearestAiAgent();
