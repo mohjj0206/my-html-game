@@ -41,7 +41,7 @@ function scheduleBias(a:AgentActivity,m:number):number{
  return h>=17&&h<22?34:0;
 }
 export function createAiWorld(now=Date.now()):AiWorldState{
- return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:now,adventureWins:0,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null}))};
+ return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:now,adventureWins:0,adventureLevel:1,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null}))};
 }
 export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
@@ -102,7 +102,9 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    Number.isFinite(a.morale)&&a.morale>=0&&a.morale<=100&&Number.isInteger(a.supplies)&&a.supplies>=0&&a.supplies<=9&&
    Number.isInteger(a.completedHunts)&&a.completedHunts>=0&&Number.isInteger(a.tile?.col)&&Number.isInteger(a.tile?.row)&&
    (a.adventureWins===undefined||Number.isInteger(a.adventureWins)&&a.adventureWins>=0)&&
+   (a.adventureLevel===undefined||Number.isInteger(a.adventureLevel)&&a.adventureLevel>=1)&&
    (a.adventureXp===undefined||Number.isInteger(a.adventureXp)&&a.adventureXp>=0)&&
    (a.adventureGold===undefined||Number.isInteger(a.adventureGold)&&a.adventureGold>=0)&&
-   (a.adventureLoot===undefined||Array.isArray(a.adventureLoot)&&a.adventureLoot.every(item=>typeof item==="string")));
+   (a.adventureLoot===undefined||Array.isArray(a.adventureLoot)&&a.adventureLoot.every(item=>typeof item==="string"))&&
+   (a.partyId===undefined||a.partyId===null||typeof a.partyId==="string"));
 }

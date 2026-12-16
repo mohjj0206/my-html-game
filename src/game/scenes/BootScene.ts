@@ -232,7 +232,7 @@ export class BootScene extends Phaser.Scene {
 
   private refreshAiPanel(): void {
     if (!this.aiPanel || !this.aiWorld) return;
-    const lines = this.aiWorld.agents.map(agent => `${agent.name}｜${agent.zone === "village" ? "晨曦村" : "幽暗森林"} · ${agentActivityLabel(agent.activity)} · 體力 ${agent.stamina}`);
+    const lines = this.aiWorld.agents.map(agent => `${agent.name}｜${agent.zone === "village" ? "晨曦村" : "幽暗森林"} · ${agentActivityLabel(agent.activity)} · 體力 ${agent.stamina} · 勝場 ${agent.adventureWins ?? 0} · 金幣 ${agent.adventureGold ?? 0}${agent.partyId ? " · 組隊" : ""}`);
     const hour = String(Math.floor(this.aiWorld.worldMinute / 60)).padStart(2, "0");
     const minute = String(this.aiWorld.worldMinute % 60).padStart(2, "0");
     this.aiPanel.setText(`自主冒險者 ${this.aiWorld.agents.length} 名\n世界時間 ${hour}:${minute}\n${lines.join("\n")}`);

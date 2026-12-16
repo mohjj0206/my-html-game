@@ -6,6 +6,7 @@ import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
 import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
+import { agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState } from "../../core/ai/agents";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -39,6 +40,9 @@ export class ForestScene extends Phaser.Scene {
   private readonly moveInterval = 150;
   private readonly attackCooldown = 520;
   private wave = 1;
+  private aiWorld!: AiWorldState;
+  private aiPanel!: Phaser.GameObjects.Text;
+  private nextAiTickAt = 0;
 
   constructor() { super("ForestScene"); }
 
@@ -47,12 +51,15 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("playerCharacter", this.character);
     this.questJournal = (this.registry.get("questJournal") as QuestJournal | undefined) ?? createQuestJournal();
     this.registry.set("questJournal", this.questJournal);
+    this.aiWorld = (this.registry.get("aiWorld") as AiWorldState | undefined) ?? createAiWorld();
+    this.registry.set("aiWorld", this.aiWorld);
     this.playerTile = { ...FOREST_START };
     this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
     this.cameras.main.setBackgroundColor("#17251d");
     this.drawForest();
     this.createActors();
     this.createHud();
+    this.createAiPanel();
     this.configureInput();
     this.cameras.main.setBounds(0, 0, 960, 540);
     this.cameras.main.setZoom(1.12);
@@ -62,9 +69,10 @@ export class ForestScene extends Phaser.Scene {
 
   update(time: number): void {
     if (!this.cursors || !this.keys) return;
+    this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
-      saveBrowserGame(this.character, this.questJournal);
+      saveBrowserGame(this.character, this.questJournal, this.aiWorld);
       this.scene.start("BootScene");
       return;
     }
@@ -213,6 +221,32 @@ export class ForestScene extends Phaser.Scene {
     void controls;
   }
 
+  private createAiPanel(): void {
+    this.aiPanel = this.add.text(680, 14, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#dce8d5",
+      backgroundColor: "#14231de8", padding: { x: 9, y: 8 }, lineSpacing: 3,
+      wordWrap: { width: 245 }
+    }).setScrollFactor(0).setDepth(2003);
+    this.refreshAiPanel();
+  }
+
+  private updateAiWorld(time: number): void {
+    if (time < this.nextAiTickAt) return;
+    this.nextAiTickAt = time + 5000;
+    this.aiWorld = stepAiWorld(this.aiWorld, 1);
+    this.aiWorld.lastSimulatedAt = Date.now();
+    this.registry.set("aiWorld", this.aiWorld);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld);
+    this.refreshAiPanel();
+  }
+
+  private refreshAiPanel(): void {
+    if (!this.aiPanel || !this.aiWorld) return;
+    const agents = this.aiWorld.agents.filter(agent => agent.zone === "forest");
+    const lines = agents.map(agent => `${agent.name} · ${agentActivityLabel(agent.activity)} · 勝場 ${agent.adventureWins ?? 0}${agent.partyId ? " · 組隊" : ""}`);
+    this.aiPanel.setText(`森林中的自主冒險者 ${agents.length} 名\n${lines.length ? lines.join("\n") : "目前沒有 AI 冒險者在森林。"}`);
+  }
+
   private movePlayer(direction: MoveDirection, time: number): void {
     this.nextPlayerMoveAt = time + this.moveInterval;
     const target = nextPlayerTile(this.playerTile, direction, isForestWalkable);
@@ -323,7 +357,7 @@ export class ForestScene extends Phaser.Scene {
     if (!this.statusText || !this.monsterText) return;
     this.registry.set("playerCharacter", this.character);
     this.registry.set("questJournal", this.questJournal);
-    saveBrowserGame(this.character, this.questJournal);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld);
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     this.statusText.setText(

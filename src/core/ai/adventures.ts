@@ -31,11 +31,11 @@ function seeded(seed: string): () => number {
 /** Resolves an AI hunt with the same authoritative combat, XP and loot rules as the player. */
 export function resolveAgentHunt(agent: Agent, monsterId: MonsterId, encounterId: string): AgentHuntResult {
   const base = createCharacter(agent.classId, agent.name);
-  const level = 1 + Math.floor((agent.adventureXp ?? 0) / 100);
+  const level = agent.adventureLevel ?? 1;
   let character = {
     ...base,
     level,
-    xp: (agent.adventureXp ?? 0) % 100,
+    xp: (agent.adventureXp ?? 0) % (level * 100),
     xpToNext: 100,
     hp: Math.max(1, Math.floor(base.maxHp * (0.55 + agent.stamina / 220))),
     mp: Math.floor(base.maxMp * 0.7),
@@ -57,6 +57,7 @@ export function resolveAgentHunt(agent: Agent, monsterId: MonsterId, encounterId
   const rng = seeded(`${encounterId}:${agent.id}`);
   const loot = won ? rollLoot(monster, rng) : { gold: 0, item: null };
   const xp = won ? monster.xpReward : 0;
+  const progression = won ? grantExperience(character, xp) : null;
   const nextAgent: Agent = {
     ...agent,
     stamina: Math.max(0, agent.stamina - (won ? 14 : 22)),
@@ -64,6 +65,7 @@ export function resolveAgentHunt(agent: Agent, monsterId: MonsterId, encounterId
     supplies: Math.max(0, agent.supplies - 1),
     completedHunts: agent.completedHunts + (won ? 1 : 0),
     adventureWins: (agent.adventureWins ?? 0) + (won ? 1 : 0),
+    adventureLevel: progression?.character.level ?? level,
     adventureXp: (agent.adventureXp ?? 0) + xp,
     adventureGold: (agent.adventureGold ?? 0) + loot.gold,
     adventureLoot: loot.item ? [...(agent.adventureLoot ?? []), loot.item].slice(-20) : [...(agent.adventureLoot ?? [])]
