@@ -364,7 +364,7 @@ export class BootScene extends Phaser.Scene {
     const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     const score=agent.relationships?.player??0;
     nameLabel.setText(`${agent.name} · ${agent.persona} · ${relationshipLabel(score)}`);
-    this.dialogueText.setText(`${agent.name}：「${agent.persona}。很高興見到你，冒險者。」\n\n1 詢問近況　2 提供協助　3 給予稱讚　4 出言不遜\n選擇會影響彼此關係、士氣與記憶。\nE / ESC 暫時離開`);
+    this.dialogueText.setText(`${buildPlayerGreeting(agent)}\n\n1 詢問近況　2 提供協助　3 給予稱讚　4 出言不遜\n選擇會影響彼此關係、士氣與記憶。\nE / ESC 暫時離開`);
     this.dialoguePanel.setVisible(true);
     this.dialogueOpen=true;
   }
