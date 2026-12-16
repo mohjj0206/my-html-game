@@ -297,7 +297,9 @@ export class BootScene extends Phaser.Scene {
     const hour = String(Math.floor(this.aiWorld.worldMinute / 60)).padStart(2, "0");
     const minute = String(this.aiWorld.worldMinute % 60).padStart(2, "0");
     const latest=this.aiWorld.agents.filter(agent=>agent.lastHuntSummary).sort((a,b)=>(b.lastHuntMinute??-1)-(a.lastHuntMinute??-1))[0];
-    this.aiPanel.setText(`自主冒險者 ${this.aiWorld.agents.length} 名\n世界時間 ${hour}:${minute}\n${lines.join("\n")}${latest?`\n\n最近戰報：${latest.lastHuntSummary}`:""}`);
+    const party=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
+    const partyLine=party.length?`\n\n玩家隊伍 ${party.length}/3：${party.map(agent=>`${agent.name}（${agent.classId==="warrior"?"戰士":agent.classId==="mage"?"法師":"遊俠"} HP ${agent.companionHp??0} MP ${agent.companionMp??0}）`).join("、")}`:"\n\n玩家隊伍：尚未組隊";
+    this.aiPanel.setText(`自主冒險者 ${this.aiWorld.agents.length} 名\n世界時間 ${hour}:${minute}${partyLine}\n\n${lines.join("\n")}${latest?`\n\n最近戰報：${latest.lastHuntSummary}`:""}`);
   }
 
   private createDialoguePanel(): void {
