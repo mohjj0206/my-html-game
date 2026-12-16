@@ -45,6 +45,5 @@ export function getWeatherActivityModifier(activity: string, weather: WeatherKin
     if (activity === "hunt") return -8;
     if (activity === "explore") return -12;
   }
-  if (weather === "cloudy" && activity === "explore") return 2;
   return 0;
 }

@@ -26,5 +26,6 @@ describe("world weather and AI response", () => {
     expect(getWeatherActivityModifier("return", "fog")).toBeGreaterThan(0);
     expect(getWeatherActivityModifier("explore", "fog")).toBeLessThan(0);
     expect(getWeatherActivityModifier("hunt", "clear")).toBe(0);
+    expect(getWeatherActivityModifier("explore", "cloudy")).toBe(0);
   });
 });
