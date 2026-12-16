@@ -1,0 +1,64 @@
+import {describe,expect,it} from "vitest";
+import {createAiWorld,isValidAiWorld} from "../../src/core/ai/agents";
+import {resolveCompanionGuard,resolveCompanionOffense,initializeCompanionResources,recoverCompanionResources} from "../../src/core/ai/companionCombat";
+import {createCharacter} from "../../src/core/character/character";
+import {createMonster} from "../../src/core/combat/monsters";
+
+describe("class-role player companions",()=>{
+  const base=createAiWorld(0).agents[0];
+  const player=createCharacter("warrior");
+  const monster=createMonster("slime");
+  const near={col:10,row:8};
+  const playerTile={col:10,row:9};
+  const monsterTile={col:11,row:8};
+  it("lets a ranger deal physical ranged damage and enforces an action cooldown",()=>{
+    const ranger=initializeCompanionResources({...base,classId:"ranger",stamina:80});
+    const first=resolveCompanionOffense(ranger,player,monster,near,playerTile,monsterTile,500);
+    expect(first.kind).toBe("attack");
+    expect(first.monster.hp).toBeLessThan(monster.hp);
+    expect(first.agent.stamina).toBe(78);
+    const second=resolveCompanionOffense(first.agent,player,first.monster,near,playerTile,monsterTile,500);
+    expect(second.kind).toBe("none");
+    expect(second.monster.hp).toBe(first.monster.hp);
+  });
+  it("lets a mage heal a wounded player and spend companion MP",()=>{
+    const mage=initializeCompanionResources({...base,classId:"mage",stamina:80});
+    const wounded={...player,hp:40};
+    const result=resolveCompanionOffense(mage,wounded,monster,near,playerTile,monsterTile,500);
+    expect(result.kind).toBe("heal");
+    expect(result.player.hp).toBe(66);
+    expect(result.agent.companionMp).toBe(72);
+    expect(result.monster.hp).toBe(monster.hp);
+  });
+  it("lets a mage cast an arcane bolt when healing is not needed",()=>{
+    const mage=initializeCompanionResources({...base,classId:"mage",stamina:80});
+    const result=resolveCompanionOffense(mage,player,monster,near,playerTile,monsterTile,500);
+    expect(result.kind).toBe("attack");
+    expect(result.agent.companionMp).toBe(78);
+  });
+  it("lets a warrior intercept damage using persistent companion HP",()=>{
+    const warrior=initializeCompanionResources({...base,classId:"warrior",stamina:80});
+    const result=resolveCompanionGuard(warrior,{...player,hp:90},20,near,playerTile);
+    expect(result.prevented).toBe(8);
+    expect(result.player.hp).toBe(78);
+    expect(result.agent.companionHp).toBe(112);
+  });
+  it("does not guard when the companion is down or too far away",()=>{
+    const down={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:0};
+    expect(resolveCompanionGuard(down,player,20,near,playerTile).prevented).toBe(0);
+    const healthy=initializeCompanionResources({...base,classId:"warrior"});
+    expect(resolveCompanionGuard(healthy,player,20,{col:1,row:1},playerTile).prevented).toBe(0);
+  });
+  it("recovers companion HP and MP during world rest ticks",()=>{
+    const recovering=recoverCompanionResources({...initializeCompanionResources({...base,classId:"mage"}),companionHp:20,companionMp:10});
+    expect(recovering.companionHp).toBe(22);
+    expect(recovering.companionMp).toBe(14);
+  });
+  it("validates companion combat values in persisted AI state",()=>{
+    const world=createAiWorld(0);
+    world.agents[0]={...initializeCompanionResources(world.agents[0]),companionHp:76,companionMp:90};
+    expect(isValidAiWorld(world)).toBe(true);
+    world.agents[0]={...world.agents[0],companionHp:999};
+    expect(isValidAiWorld(world)).toBe(false);
+  });
+});
