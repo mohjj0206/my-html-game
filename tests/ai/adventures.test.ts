@@ -72,6 +72,20 @@ describe("AI autonomous adventures",()=>{
     expect(one[1].memories?.at(-1)).toContain(one[0].name);
   });
 
+  it("applies companion equipment and combat tactics to autonomous party battles",()=>{
+    const world=createAiWorld(0);
+    const baseWarrior={...world.agents.find(agent=>agent.classId==="warrior")!,stamina:90};
+    const mage={...world.agents.find(agent=>agent.classId==="mage")!,stamina:90};
+    const baseline=simulatePartyCombat([baseWarrior,mage],"wolf");
+    const aggressive=simulatePartyCombat([{...baseWarrior,equipment:{weapon:"鐵劍",armor:null},combatTactic:"aggressive"},mage],"wolf");
+    const defensive=simulatePartyCombat([{...baseWarrior,equipment:{weapon:null,armor:"皮革護甲"},combatTactic:"defensive"},mage],"wolf");
+    const warriorDamage=(events:string[])=>events.filter(event=>event.startsWith(baseWarrior.name)&&event.includes("造成")).map(event=>Number(event.match(/造成 (\\d+) 傷害/)?.[1]??0));
+    expect(warriorDamage(aggressive.events)[0]).toBeGreaterThan(warriorDamage(baseline.events)[0]);
+    const baselineWarrior=baseline.members.find(member=>member.agent.id===baseWarrior.id)!;
+    const defensiveWarrior=defensive.members.find(member=>member.agent.id===baseWarrior.id)!;
+    expect(defensiveWarrior.character.hp).toBeGreaterThanOrEqual(baselineWarrior.character.hp);
+  });
+
   it("uses class roles in deterministic party combat and records a battle log",()=>{
     const world=createAiWorld(0);
     const warrior={...world.agents.find(a=>a.classId==="warrior")!,stamina:90};
