@@ -251,7 +251,7 @@ export class ForestScene extends Phaser.Scene {
     if(this.playerParty){const companion=before.agents.find(agent=>agent.id===this.playerParty?.memberId);if(companion)this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?{...agent,zone:"forest" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent)};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
-    saveBrowserGame(this.character, this.questJournal, this.aiWorld);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
     this.refreshAiPanel();
     this.syncAiActors();
     for (const agent of this.aiWorld.agents) {
@@ -375,10 +375,10 @@ export class ForestScene extends Phaser.Scene {
     if(!this.playerParty)return;
     const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId&&item.zone==="forest");
     if(!agent)return;
-    const occupied=[...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="forest").map(item=>keyOf(item.tile)),keyOf(this.playerTile),keyOf(this.monsterTile)];
-    const target=findPlayerCompanionFollowTile({zone:"forest",tile:this.playerTile},occupied.map(key=>{const [col,row]=key.split(",").map(Number);return {col,row};}));
+    const occupied=[...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="forest").map(item=>item.tile),this.playerTile,this.monsterTile];
+    const target=findPlayerCompanionFollowTile({zone:"forest",tile:this.playerTile},occupied);
     if(!target)return;
-    const blocked=new Set(occupied);
+    const blocked=new Set(occupied.map(keyOf));
     const path=findPath(agent.tile,target,isForestWalkable,blocked);
     if(!path.length)return;
     const next=path[0];
@@ -519,7 +519,7 @@ export class ForestScene extends Phaser.Scene {
     if (!this.statusText || !this.monsterText) return;
     this.registry.set("playerCharacter", this.character);
     this.registry.set("questJournal", this.questJournal);
-    saveBrowserGame(this.character, this.questJournal, this.aiWorld);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     this.statusText.setText(
