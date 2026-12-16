@@ -47,7 +47,7 @@ describe("AI autonomous adventures",()=>{
     celeste.relationships={aria:8,darin:0};
     const paired=assignHuntingParties(agents);
     expect(paired.find(agent=>agent.id==="aria")?.partyId).toBe(paired.find(agent=>agent.id==="borin")?.partyId);
-    expect(paired.find(agent=>agent.id==="celeste")?.partyId).toBe(paired.find(agent=>agent.id==="darin")?.partyId);
+    expect(paired.find(agent=>agent.id==="celeste")?.partyId).toBe(paired.find(agent=>agent.id===darin.id)?.partyId);
   });
 
   it("shares one deterministic party encounter and does not duplicate loot",()=>{
