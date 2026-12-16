@@ -74,7 +74,8 @@ function targetFor(agent:Agent,activity:AgentActivity):{zone:"village"|"forest";
  }
  if(activity==="gather")return {zone:"forest",tile:{col:9+(agent.id.length%3),row:9}};
  if(activity==="explore")return {zone:"forest",tile:{col:8+(agent.id.length%5),row:7+(agent.id.length%5)}};
- return {zone:"forest",tile:{col:10+(agent.completedHunts%4),row:8+(agent.completedHunts%5)}};
+ const partySeed = agent.partyId ? [...agent.partyId].reduce((sum, char) => sum + char.charCodeAt(0), 0) : agent.completedHunts * 7;
+ return {zone:"forest",tile:{col:10+(partySeed%4),row:8+(Math.floor(partySeed/4)%5)}};
 }
 function moveAgent(agent:Agent,activity:AgentActivity,all:readonly Agent[]):Agent{
  const target=targetFor(agent,activity);
@@ -103,6 +104,7 @@ function applyActivity(agent:Agent,a:AgentActivity,m:number,all:readonly Agent[]
  if(a==="explore"){if(m%5===0)n.stamina=clamp(n.stamina-1,0,100);if(n.state!=="traveling")n.state="working";}
  if(a==="hunt"){
   n.state="working";
+  if (n.partyId) return n;
   const elapsed=agent.lastHuntMinute===undefined?HUNT_COOLDOWN:(m-agent.lastHuntMinute+1440)%1440;
   if(elapsed>=HUNT_COOLDOWN&&keyOf(n.tile)===keyOf(targetFor(n,"hunt").tile)){
    const result=resolveAgentHunt(n,agent.completedHunts%3===2?"wolf":"slime",`${m}:${agent.completedHunts}:${agent.id}`);
