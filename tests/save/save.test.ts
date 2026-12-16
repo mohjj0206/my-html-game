@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCharacter } from "../../src/core/character/character";
 import { acceptForestPatrol, createQuestJournal } from "../../src/core/quests/quests";
 import { createGameSave, parseGameSave, SAVE_VERSION } from "../../src/core/save/save";
+import { inviteAgentToPlayerParty } from "../../src/core/ai/playerParty";
 
 describe("versioned game save", () => {
   it("round-trips character, equipment, inventory and quest progress", () => {
@@ -23,6 +24,18 @@ describe("versioned game save", () => {
     expect(loaded?.aiWorld.agents[0].relationships?.player).toBe(17);
     expect(loaded?.aiWorld.agents[0].lastPlayerInteractionMinute).toBe(520);
     expect(loaded?.aiWorld.agents[0].lastDialogue).toBe("一起巡邏吧。");
+  });
+
+  it("migrates version-three single-member party saves to the roster format",()=>{
+    const base=createGameSave(createCharacter(),createQuestJournal(),123);
+    const agent={...base.aiWorld.agents[0],zone:"village" as const,tile:{col:10,row:8},stamina:80,morale:70,relationships:{player:25}};
+    const invited=inviteAgentToPlayerParty(agent,{zone:"village",tile:{col:10,row:9}},500,null);
+    const legacy={...base,version:3,playerParty:{memberId:agent.id,joinedAt:500,lastInviteAt:500}};
+    const loaded=parseGameSave(JSON.stringify(legacy));
+    expect(loaded?.version).toBe(4);
+    expect(loaded?.playerParty?.memberIds).toEqual([agent.id]);
+    expect(loaded?.aiWorld.agents.find(item=>item.id===agent.id)?.companionHp).toBe(92);
+    expect(invited.accepted).toBe(true);
   });
 
   it("rejects malformed, incomplete and unsupported future saves", () => {
