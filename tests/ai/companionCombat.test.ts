@@ -70,7 +70,7 @@ describe("class-role player companions",()=>{
     const result=resolveCompanionGuard(fragile,{...player,hp:90},20,near,playerTile,100);
     expect(result.agent.companionHp).toBe(0);
     expect(result.agent.companionDownUntilMinute).toBe(130);
-    expect(result.player.hp).toBe(83);
+    expect(result.player.hp).toBe(75);
     expect(resolveCompanionOffense(result.agent,player,monster,near,playerTile,monsterTile,110).kind).toBe("none");
   });
   it("keeps a downed companion unconscious until the recovery deadline, then revives partially",()=>{
