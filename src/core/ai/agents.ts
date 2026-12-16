@@ -62,6 +62,15 @@ export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
   let score=scheduleBias(activity,minute);
   if(agent.preferred.includes(activity))score+=18-agent.preferred.indexOf(activity)*5;
   if(activity==="rest")score+=(100-agent.stamina)*0.9;
+  // Companions with depleted combat resources should pause dangerous activities and recover.
+  if(activity==="rest"&&agent.companionHp!==undefined){
+   const hpRatio=agent.companionHp/companionMaxHp(agent);
+   score+=agent.companionHp<=0?160:(1-hpRatio)*120;
+  }
+  if(activity==="rest"&&agent.classId==="mage"&&agent.companionMp!==undefined){
+   const mpRatio=agent.companionMp/companionMaxMp(agent);
+   score+=(1-mpRatio)*90;
+  }
   if(activity==="social")score+=(100-agent.morale)*0.35;
   if(activity==="gather")score+=(3-agent.supplies)*13;
   if(activity==="hunt")score+=agent.stamina>35?12:-25;

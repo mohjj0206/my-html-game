@@ -16,6 +16,18 @@ describe("autonomous adventurer simulation",()=>{
   expect(new Set(world.agents.map(a=>a.id)).size).toBe(10);
   expect(world.agents.every(a=>a.persona.length>0)).toBe(true);
  });
+ it("prioritizes rest over hunting when a companion is critically injured",()=>{
+  const agent={...createAiWorld(0).agents.find(item=>item.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:15,companionMp:55};
+  expect(chooseAgentActivity(agent,10*60).activity).toBe("rest");
+ });
+ it("prioritizes rest when a mage companion has depleted mana",()=>{
+  const agent={...createAiWorld(0).agents.find(item=>item.id==="celeste")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:76,companionMp:0};
+  expect(chooseAgentActivity(agent,10*60).activity).toBe("rest");
+ });
+ it("does not force healthy companions to rest solely because they are companions",()=>{
+  const agent={...createAiWorld(0).agents.find(item=>item.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:92,companionMp:55};
+  expect(chooseAgentActivity(agent,10*60).activity).toBe("hunt");
+ });
  it("makes deterministic utility decisions for the same agent and world time",()=>{
   const agent=createAiWorld(1000).agents[0];
   expect(chooseAgentActivity(agent,9*60)).toEqual(chooseAgentActivity(agent,9*60));
