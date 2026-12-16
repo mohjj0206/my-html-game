@@ -11,6 +11,7 @@ import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
 import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard, companionMaxHp, companionMaxMp } from "../../core/ai/companionCombat";
 import { awardPartyExperience } from "../../core/ai/companionProgression";
+import { equipCompanionItem } from "../../core/ai/companionEquipment";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -29,7 +30,7 @@ export class ForestScene extends Phaser.Scene {
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G", Phaser.Input.Keyboard.Key>;
   private statusText!: Phaser.GameObjects.Text;
   private monsterText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
@@ -48,6 +49,7 @@ export class ForestScene extends Phaser.Scene {
   private readonly monsterHome: TilePoint = { ...FOREST_SLIME_START };
   private aiWorld!: AiWorldState;
   private playerParty: PlayerPartyState | null = null;
+  private selectedPartyMemberId: string | null = null;
   private aiPanel!: Phaser.GameObjects.Text;
   private aiActors = new Map<string, Phaser.GameObjects.Container>();
   private nextAiTickAt = 0;
@@ -92,6 +94,8 @@ export class ForestScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.C)) this.cycleClass();
     if (Phaser.Input.Keyboard.JustDown(this.keys.I)) { this.inventoryOpen = !this.inventoryOpen; this.refreshHud(); }
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.equipFirstItem();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.cyclePartyMember();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.G)) this.equipFirstCompanionItem();
     if (Phaser.Input.Keyboard.JustDown(this.keys.P)) this.useFirstPotion();
     if (time >= this.nextPlayerMoveAt) {
       const direction = this.readDirection();
@@ -116,7 +120,9 @@ export class ForestScene extends Phaser.Scene {
       R: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R),
       E: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
       P: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P),
-      I: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I)
+      I: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I),
+      B: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.B),
+      G: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.G)
     };
   }
 
@@ -213,7 +219,7 @@ export class ForestScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f1c1a4",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setScrollFactor(0).setDepth(2001);
-    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 裝備｜P 藥水｜I 背包｜C 職業｜R 返回", {
+    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 自己裝備｜B 選隊友｜G 隊友裝備｜P 藥水｜I 背包｜C 職業｜R 返回", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
@@ -505,6 +511,30 @@ export class ForestScene extends Phaser.Scene {
     });
   }
 
+  private cyclePartyMember(): void {
+    const members=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
+    if(!members.length){this.addLog("目前沒有可管理的隊友。");return;}
+    const index=members.findIndex(agent=>agent.id===this.selectedPartyMemberId);
+    const selected=members[(index+1)%members.length];
+    this.selectedPartyMemberId=selected.id;
+    this.addLog("目前選取隊友："+selected.name+"。");
+    this.refreshHud();
+  }
+
+  private equipFirstCompanionItem(): void {
+    const members=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
+    if(!members.length){this.addLog("目前沒有可裝備的隊友。");return;}
+    const selected=members.find(agent=>agent.id===this.selectedPartyMemberId)??members[0];
+    const itemName=this.character.inventory.find(name=>["鐵劍","木弓","皮革護甲"].includes(name));
+    if(!itemName){this.addLog("背包中沒有可交給隊友的裝備。");return;}
+    const result=equipCompanionItem(selected,this.character.inventory,itemName);
+    if(!result.success){this.addLog(result.message);return;}
+    this.character={...this.character,inventory:result.playerInventory};
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===selected.id?result.agent:agent)};
+    this.addLog(result.message);
+    this.refreshHud();
+  }
+
   private equipFirstItem(): void {
     const itemName = this.character.inventory.find(name => name === "鐵劍" || name === "皮革護甲");
     if (!itemName) { this.addLog("背包中沒有可裝備的武器或護甲。"); return; }
@@ -545,7 +575,7 @@ export class ForestScene extends Phaser.Scene {
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
-    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" Lv."+(agent.adventureLevel??1)+" HP "+(agent.companionHp??0)+"/"+companionMaxHp(agent)+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+"/"+companionMaxMp(agent)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
+    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+(agent.id===this.selectedPartyMemberId?"★":"")+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" Lv."+(agent.adventureLevel??1)+" HP "+(agent.companionHp??0)+"/"+companionMaxHp(agent)+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+"/"+companionMaxMp(agent)+" 裝備 "+(agent.equipment?.weapon??"無")+"/"+(agent.equipment?.armor??"無")+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
@@ -556,7 +586,7 @@ export class ForestScene extends Phaser.Scene {
     const armor = this.character.equipment.armor ?? "無";
     this.inventoryText.setVisible(this.inventoryOpen);
     this.inventoryText.setText(
-      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n裝備\n武器：${weapon}\n護甲：${armor}\n\nE 裝備第一件裝備｜P 使用第一瓶藥水`
+      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜G 將第一件裝備交給隊友｜E 自己裝備｜P 使用藥水`
     );
     this.monsterText.setText(this.monsterState.hp > 0
       ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`

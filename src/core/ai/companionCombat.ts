@@ -2,6 +2,7 @@ import type { Agent } from "./agents";
 import type { Character } from "../character/character";
 import type { MonsterState } from "../combat/monsters";
 import type { TilePoint } from "../world/map";
+import { companionEquipmentBonuses } from "./companionEquipment";
 
 const distance=(a:TilePoint,b:TilePoint)=>Math.abs(a.col-b.col)+Math.abs(a.row-b.row);
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
@@ -31,7 +32,7 @@ export function resolveCompanionOffense(source:Agent,player:Character,monster:Mo
       player:{...player,hp:player.hp+healed},monster,message:agent.name+"施放治療術，恢復你 "+healed+" HP。",kind:"heal",amount:healed};
   }
   if(agent.classId==="mage"&&agent.companionMp!<12)return none(agent.name+"的魔力不足，暫時無法施法。");
-  const raw=agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2;
+  const raw=(agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2)+companionEquipmentBonuses(agent).attack;
   const damage=Math.max(1,Math.floor(raw-defense*(agent.classId==="mage"?0.7:1)));
   const mpCost=agent.classId==="mage"?12:0;
   const staminaCost=agent.classId==="warrior"?3:2;
@@ -51,10 +52,12 @@ export function resolveCompanionGuard(source:Agent,player:Character,incomingDama
   const prevented=Math.min(Math.ceil(incomingDamage*0.4),agent.companionHp!);
   if(prevented<=0)return {agent,player,prevented:0,message:null};
   const remaining=Math.max(0,incomingDamage-prevented);
-  const hp=Math.max(0,agent.companionHp!-prevented);
+  const armorReduction=companionEquipmentBonuses(agent).defense;
+  const companionDamage=Math.max(0,prevented-armorReduction);
+  const hp=Math.max(0,agent.companionHp!-companionDamage);
   const nextAgent={...agent,companionHp:hp,stamina:clamp(agent.stamina-1,0,100),
     ...(hp===0?{companionDownUntilMinute:(minute+30)%1440}:{}),
-    memories:[...(agent.memories??[]),"替你擋下 "+prevented+" 點傷害。"+(hp===0?"體力耗盡，陷入昏迷，需休整後才能歸隊。":"")].slice(-12)};
+    memories:[...(agent.memories??[]),"替你擋下 "+prevented+" 點傷害"+(armorReduction>0?"，護甲減免 "+Math.min(armorReduction,prevented)+" 點":"")+"。"+(hp===0?"體力耗盡，陷入昏迷，需休整後才能歸隊。":"")].slice(-12)};
   return {agent:nextAgent,player:{...player,hp:Math.max(0,player.hp-remaining)},prevented,message:agent.name+"挺身擋下 "+prevented+" 點傷害"+(hp===0?"，隊友已無法繼續承受攻擊。":"。")};
 }
 

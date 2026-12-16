@@ -6,6 +6,7 @@ import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
 import { companionMaxHp, companionMaxMp, recoverCompanionResources } from "./companionCombat";
+import { isValidCompanionEquipment } from "./companionEquipment";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -20,6 +21,7 @@ export interface Agent {
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
   adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
+  equipment?:{weapon:string|null;armor:string|null};
   memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number; lastPlayerInviteMinute?:number; companionHp?:number; companionMp?:number; companionDownUntilMinute?:number; lastCompanionActionMinute?:number;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
@@ -201,5 +203,6 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.companionHp===undefined||Number.isFinite(a.companionHp)&&a.companionHp>=0&&a.companionHp<=companionMaxHp(a))&&
    (a.companionMp===undefined||Number.isFinite(a.companionMp)&&a.companionMp>=0&&a.companionMp<=companionMaxMp(a))&&
    (a.companionDownUntilMinute===undefined||Number.isInteger(a.companionDownUntilMinute)&&a.companionDownUntilMinute>=0&&a.companionDownUntilMinute<1440)&&
-   (a.lastCompanionActionMinute===undefined||Number.isInteger(a.lastCompanionActionMinute)&&a.lastCompanionActionMinute>=0&&a.lastCompanionActionMinute<1440));
+   (a.lastCompanionActionMinute===undefined||Number.isInteger(a.lastCompanionActionMinute)&&a.lastCompanionActionMinute>=0&&a.lastCompanionActionMinute<1440)&&
+   (a.equipment===undefined||isValidCompanionEquipment(a.equipment)));
 }
