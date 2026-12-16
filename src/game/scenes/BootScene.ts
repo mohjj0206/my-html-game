@@ -452,7 +452,7 @@ export class BootScene extends Phaser.Scene {
   private movePartyMemberToZone(zone:"village"|"forest"):void{
     if(!this.playerParty)return;
     const ids=new Set(this.playerParty.memberIds);
-    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>ids.has(item.id)?{...item,zone,tile:{col:9,row:8},activity:"explore" as const,state:"traveling" as const}:item)};
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>ids.has(item.id)?{...item,zone,tile:{col:9+this.playerParty!.memberIds.indexOf(item.id),row:8},activity:"explore" as const,state:"traveling" as const}:item)};
     this.registry.set("aiWorld",this.aiWorld);
   }
 
