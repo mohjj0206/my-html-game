@@ -35,7 +35,8 @@ export function dismissPlayerParty(state:PlayerPartyState|null,agent:Agent,minut
  const members=membersOf(state);
  if(!state||!members.includes(agent.id))return {accepted:false,state,agent:{...agent},reason:"這位居民目前不是你的隊友。"};
  const next=members.filter(id=>id!==agent.id);
- const updated:Agent={...agent,memories:[...(agent.memories??[]),"第"+minute+"分鐘：結束同行，各自繼續旅程。"].slice(-12),
+ const updated:Agent={...agent,activity:"social",state:"idle",lastActionAt:minute,
+  memories:[...(agent.memories??[]),"第"+minute+"分鐘：結束同行，各自繼續旅程。"].slice(-12),
   lastDialogue:agent.name+"：「這段旅程很愉快，之後有機會再同行。」"};
  const nextState=next.length?{...state,memberId:next[0],memberIds:next}:null;
  return {accepted:true,state:nextState,agent:updated,reason:agent.name+" 已離開隊伍。"+(next.length?"目前還有 "+next.length+" 名隊友。":"隊伍已解散。")};

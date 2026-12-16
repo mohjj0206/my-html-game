@@ -269,7 +269,7 @@ export class ForestScene extends Phaser.Scene {
     const previous = this.aiWorld;
     const before=this.aiWorld;
     this.aiWorld = stepAiWorld(this.aiWorld, 1);
-    if(this.playerParty){const ids=new Set(this.playerParty.memberIds),companions=before.agents.filter(agent=>ids.has(agent.id));this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>{const companion=companions.find(item=>item.id===agent.id);return companion?{...agent,zone:"forest" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent;})};}
+    if(this.playerParty){const ids=new Set(this.playerParty.memberIds),companions=before.agents.filter(agent=>ids.has(agent.id));this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>{const companion=companions.find(item=>item.id===agent.id);if(!companion)return agent;const resting=companion.activity==="rest"||(companion.companionHp??1)<=0;return {...agent,zone:"forest" as const,tile:{...companion.tile},activity:resting?"rest" as const:"social" as const,state:resting?"resting" as const:"idle" as const};})};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);

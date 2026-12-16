@@ -51,6 +51,20 @@ describe("player and AI companion party",()=>{
   expect(dismissed.agent.relationships?.player).toBe(25);
   expect(dismissPlayerParty(dismissed.state,{...trusted(1)},531).accepted).toBe(false);
  });
+ it("returns dismissed residents to an autonomous idle schedule without discarding their progression",()=>{
+  const joined=inviteAgentToPlayerParty(trusted(),player,500,null);
+  const progressed={...joined.agent,adventureLevel:4,adventureXp:35,companionHp:42,companionMp:18,stamina:25,activity:"hunt" as const,state:"working" as const,lastActionAt:700};
+  const dismissed=dismissPlayerParty(joined.state,progressed,720);
+  expect(dismissed.accepted).toBe(true);
+  expect(dismissed.agent.activity).toBe("social");
+  expect(dismissed.agent.state).toBe("idle");
+  expect(dismissed.agent.lastActionAt).toBe(720);
+  expect(dismissed.agent.adventureLevel).toBe(4);
+  expect(dismissed.agent.adventureXp).toBe(35);
+  expect(dismissed.agent.companionHp).toBe(42);
+  expect(dismissed.agent.companionMp).toBe(18);
+  expect(dismissed.agent.stamina).toBe(25);
+ });
  it("chooses a free adjacent walkable follow tile and rejects fully blocked surroundings",()=>{
   expect(findPlayerCompanionFollowTile(player)).not.toBeNull();
   const blocked=[{col:11,row:10},{col:9,row:10},{col:11,row:8},{col:9,row:8},{col:11,row:9},{col:9,row:9},{col:10,row:10},{col:10,row:8}];
