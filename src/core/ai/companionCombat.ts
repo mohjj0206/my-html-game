@@ -91,7 +91,9 @@ export function recoverCompanionResources(agent:Agent,minute=0):Agent {
   // Living companions recover combat resources only while resting; active adventuring
   // must not grant passive healing or mana regeneration.
   if(agent.activity!=="rest")return agent;
-  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent)),stamina:clamp(agent.stamina+2,0,100)};
+  // Rest activity already restores stamina every simulated minute in applyActivity().
+  // Keep this 15-minute recovery tick focused on HP/MP to avoid double-counting stamina.
+  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent))};
 }
 
 /** Order party actions so emergency healing resolves before damage can end the encounter. */
