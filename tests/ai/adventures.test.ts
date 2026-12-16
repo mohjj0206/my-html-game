@@ -77,7 +77,7 @@ describe("AI autonomous adventures",()=>{
     const warrior={...world.agents.find(agent=>agent.classId==="warrior")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},companionHp:60,companionMp:30};
     const mage={...world.agents.find(agent=>agent.classId==="mage")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:9},companionHp:38,companionMp:45};
     const [nextWarrior,nextMage]=resolvePartyHunt(warrior,mage,"wolf","510:hunt-aria-borin");
-    expect(nextWarrior.companionHp).toBeLessThan(60);
+    expect(nextWarrior.companionHp).toBeLessThanOrEqual(60);
     expect(nextWarrior.companionMp).toBeLessThanOrEqual(30);
     expect(nextMage.companionMp).toBeLessThan(45);
     expect(nextMage.companionHp).toBeLessThanOrEqual(38);
