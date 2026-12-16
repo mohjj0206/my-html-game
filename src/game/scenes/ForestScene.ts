@@ -6,7 +6,7 @@ import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
 import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
-import { agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState } from "../../core/ai/agents";
+import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState } from "../../core/ai/agents";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -42,6 +42,7 @@ export class ForestScene extends Phaser.Scene {
   private wave = 1;
   private aiWorld!: AiWorldState;
   private aiPanel!: Phaser.GameObjects.Text;
+  private aiActors = new Map<string, Phaser.GameObjects.Container>();
   private nextAiTickAt = 0;
 
   constructor() { super("ForestScene"); }
@@ -58,6 +59,7 @@ export class ForestScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor("#17251d");
     this.drawForest();
     this.createActors();
+    this.syncAiActors(true);
     this.createHud();
     this.createAiPanel();
     this.configureInput();
@@ -238,13 +240,50 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.character, this.questJournal, this.aiWorld);
     this.refreshAiPanel();
+    this.syncAiActors();
+  }
+
+  private syncAiActors(initial = false): void {
+    const visible = new Set(this.aiWorld.agents.filter(agent => agent.zone === "forest").map(agent => agent.id));
+    for (const [id, sprite] of this.aiActors) {
+      if (!visible.has(id)) { sprite.destroy(); this.aiActors.delete(id); }
+    }
+    for (const agent of this.aiWorld.agents) {
+      if (agent.zone !== "forest") continue;
+      const point = tileToScreen(agent.tile);
+      let sprite = this.aiActors.get(agent.id);
+      if (!sprite) {
+        const definition = AI_AGENT_DEFINITIONS.find(item => item.id === agent.id);
+        const color = agent.color ?? definition?.color ?? 0x8dbb83;
+        sprite = this.add.container(point.x, point.y - 3);
+        sprite.add(this.add.ellipse(0, 10, 17, 7, 0x101b14, 0.46));
+        sprite.add(this.add.circle(0, 0, 7, color).setStrokeStyle(2, 0x25382d));
+        sprite.add(this.add.circle(0, -8, 4, 0xe7c9a2));
+        sprite.add(this.add.text(0, -23, agent.name, {fontFamily:"Arial, sans-serif",fontSize:"9px",color:"#f1e7d0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5));
+        const partyMarker=this.add.text(10,-15,"隊",{fontFamily:"Arial, sans-serif",fontSize:"8px",color:"#f6d88d",stroke:"#17251d",strokeThickness:2}).setOrigin(0.5).setVisible(Boolean(agent.partyId));
+        sprite.add(partyMarker); sprite.setData("partyMarker",partyMarker); sprite.setData("lastHuntMinute",agent.lastHuntMinute);
+        sprite.setDepth(point.y + 18);
+        this.aiActors.set(agent.id, sprite);
+      } else {
+        const marker=sprite.getData("partyMarker") as Phaser.GameObjects.Text | undefined;
+        marker?.setVisible(Boolean(agent.partyId));
+        if (agent.lastHuntMinute!==undefined && sprite.getData("lastHuntMinute")!==agent.lastHuntMinute && !initial) {
+          this.tweens.add({targets:sprite,scale:1.2,duration:150,yoyo:true});
+        }
+        sprite.setData("lastHuntMinute",agent.lastHuntMinute);
+        if (sprite.x !== point.x || sprite.y !== point.y - 3) {
+        this.tweens.add({targets:sprite,x:point.x,y:point.y-3,duration:initial?0:380,ease:"Sine.InOut",onStart:()=>sprite?.setDepth(point.y+18)});
+        }
+      }
+    }
   }
 
   private refreshAiPanel(): void {
     if (!this.aiPanel || !this.aiWorld) return;
     const agents = this.aiWorld.agents.filter(agent => agent.zone === "forest");
     const lines = agents.map(agent => `${agent.name} · ${agentActivityLabel(agent.activity)} · 勝場 ${agent.adventureWins ?? 0}${agent.partyId ? " · 組隊" : ""}`);
-    this.aiPanel.setText(`森林中的自主冒險者 ${agents.length} 名\n${lines.length ? lines.join("\n") : "目前沒有 AI 冒險者在森林。"}`);
+    const latest=this.aiWorld.agents.filter(agent=>agent.lastHuntSummary).sort((a,b)=>(b.lastHuntMinute??-1)-(a.lastHuntMinute??-1))[0];
+    this.aiPanel.setText(`森林中的自主冒險者 ${agents.length} 名\n${lines.length ? lines.join("\n") : "目前沒有 AI 冒險者在森林。"}${latest?`\n\n最近戰報：${latest.lastHuntSummary}`:""}`);
   }
 
   private movePlayer(direction: MoveDirection, time: number): void {

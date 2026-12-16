@@ -1,4 +1,7 @@
 import type { TilePoint } from "../world/map";
+import { findPath } from "../world/pathfinding";
+import { isWalkable } from "../world/map";
+import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties } from "./adventures";
 
@@ -13,7 +16,8 @@ export interface Agent {
   id:string; name:string; classId:AgentClass; persona:string; home:"village"|"forest";
   preferred:AgentActivity[]; tile:TilePoint; zone:"village"|"forest"; activity:AgentActivity;
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
-  adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number; adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; partyId?:string|null;
+  color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
+  adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; partyId?:string|null;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -31,6 +35,9 @@ export const AI_AGENT_DEFINITIONS:AgentDefinition[]=[
 ];
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const labels:Record<AgentActivity,string>={rest:"休息",gather:"採集",explore:"探索",hunt:"狩獵",return:"返回",social:"交流"};
+const ACTION_INTERVAL=15;
+const HUNT_COOLDOWN=45;
+const keyOf=(p:TilePoint)=>`${p.col},${p.row}`;
 function scheduleBias(a:AgentActivity,m:number):number{
  const h=Math.floor((m%1440)/60);
  if(a==="rest")return h<6||h>=22?42:h>=12&&h<14?18:0;
@@ -41,7 +48,7 @@ function scheduleBias(a:AgentActivity,m:number):number{
  return h>=17&&h<22?34:0;
 }
 export function createAiWorld(now=Date.now()):AiWorldState{
- return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:now,adventureWins:0,adventureLevel:1,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null}))};
+ return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:480,adventureWins:0,adventureLevel:1,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null}))};
 }
 export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
@@ -61,26 +68,62 @@ export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const reason=winner.activity==="rest"?"恢復體力":winner.activity==="hunt"?"尋找狩獵目標":winner.activity==="gather"?"收集野外資源":winner.activity==="explore"?"探索未知區域":winner.activity==="return"?"日程結束，返回安全區":"與其他居民交流";
  return {activity:winner.activity,score:winner.score,reason};
 }
-function applyActivity(agent:Agent,a:AgentActivity,m:number):Agent{
- const n:Agent={...agent,preferred:[...agent.preferred],tile:{...agent.tile},activity:a,lastActionAt:m};
- if(a==="rest"){n.stamina=clamp(n.stamina+12,0,100);n.state="resting";}
- if(a==="gather"){n.supplies=clamp(n.supplies+1,0,9);n.stamina=clamp(n.stamina-5,0,100);n.state="working";}
- if(a==="explore"){n.zone="forest";n.tile={col:8+(agent.completedHunts%5),row:8+(agent.completedHunts%4)};n.stamina=clamp(n.stamina-8,0,100);n.state="traveling";}
- if(a==="hunt"){
-  n.zone="forest";n.tile={col:10+(agent.completedHunts%4),row:8+(agent.completedHunts%5)};n.state="working";
-  const result=resolveAgentHunt(n,agent.completedHunts%3===2?"wolf":"slime",`${m}:${agent.completedHunts}:${agent.id}`);
-  Object.assign(n,result.agent);
+function targetFor(agent:Agent,activity:AgentActivity):{zone:"village"|"forest";tile:TilePoint}{
+ if(activity==="return"||activity==="rest"||activity==="social"){
+  return agent.home==="forest"?{zone:"forest",tile:AI_AGENT_DEFINITIONS.find(d=>d.id===agent.id)?.start??FOREST_START}:{zone:"village",tile:{col:10,row:8}};
  }
- if(a==="return"){n.zone="village";n.tile=agent.home==="village"?{col:10,row:8}:{col:9,row:9};n.stamina=clamp(n.stamina+3,0,100);n.state="returning";}
- if(a==="social"){n.zone="village";n.stamina=clamp(n.stamina-2,0,100);n.morale=clamp(n.morale+8,0,100);n.state="working";}
+ if(activity==="gather")return {zone:"forest",tile:{col:9+(agent.id.length%3),row:9}};
+ if(activity==="explore")return {zone:"forest",tile:{col:8+(agent.id.length%5),row:7+(agent.id.length%5)}};
+ return {zone:"forest",tile:{col:10+(agent.completedHunts%4),row:8+(agent.completedHunts%5)}};
+}
+function moveAgent(agent:Agent,activity:AgentActivity,all:readonly Agent[]):Agent{
+ const target=targetFor(agent,activity);
+ const next={...agent,tile:{...agent.tile},preferred:[...agent.preferred]};
+ if(next.zone!==target.zone){
+  next.zone=target.zone;
+  next.tile=target.zone==="forest"?{...FOREST_START}:{col:10,row:8};
+  next.state=activity==="return"?"returning":"traveling";
+  return next;
+ }
+ if(keyOf(next.tile)===keyOf(target.tile))return next;
+ const blocked=new Set(all.filter(other=>other.id!==agent.id&&other.zone===agent.zone).map(other=>keyOf(other.tile)));
+ const walkable=agent.zone==="forest"?isForestWalkable:isWalkable;
+ const path=findPath(next.tile,target.tile,walkable,blocked);
+ if(path.length>0){
+  next.tile={...path[0]};
+  next.state=activity==="return"?"returning":"traveling";
+ }
+ return next;
+}
+function applyActivity(agent:Agent,a:AgentActivity,m:number,all:readonly Agent[]):Agent{
+ let n=moveAgent(agent,a,all);
+ n.activity=a;
+ if(a==="rest"){n.stamina=clamp(n.stamina+2,0,100);n.state="resting";}
+ if(a==="gather"&&m%15===0){n.supplies=clamp(n.supplies+1,0,9);n.stamina=clamp(n.stamina-2,0,100);n.state="working";}
+ if(a==="explore"){if(m%5===0)n.stamina=clamp(n.stamina-1,0,100);if(n.state!=="traveling")n.state="working";}
+ if(a==="hunt"){
+  n.state="working";
+  const elapsed=agent.lastHuntMinute===undefined?HUNT_COOLDOWN:(m-agent.lastHuntMinute+1440)%1440;
+  if(elapsed>=HUNT_COOLDOWN&&keyOf(n.tile)===keyOf(targetFor(n,"hunt").tile)){
+   const result=resolveAgentHunt(n,agent.completedHunts%3===2?"wolf":"slime",`${m}:${agent.completedHunts}:${agent.id}`);
+   n={...result.agent,lastHuntMinute:m,lastHuntSummary:result.summary,lastHuntWon:result.won};
+  }
+ }
+ if(a==="social"&&m%15===0){n.stamina=clamp(n.stamina-1,0,100);n.morale=clamp(n.morale+2,0,100);n.state="working";}
  return n;
 }
 export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
  const count=clamp(Math.floor(minutes),0,720);
- let next:AiWorldState={...world,agents:world.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])]}))};
+ let next:AiWorldState={...world,agents:world.agents.map(a=>({...a,lastActionAt:a.lastActionAt>=1440?world.worldMinute:a.lastActionAt,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])]}))};
  for(let i=0;i<count;i++){
   next.worldMinute=(next.worldMinute+1)%1440;
-  next.agents=next.agents.map(a=>applyActivity(a,chooseAgentActivity(a,next.worldMinute).activity,next.worldMinute));
+  const current=next.agents;
+  next.agents=current.map(agent=>{
+   const elapsed=(next.worldMinute-agent.lastActionAt+1440)%1440;
+   const decision=elapsed>=ACTION_INTERVAL?chooseAgentActivity(agent,next.worldMinute).activity:agent.activity;
+   const chosen=decision!==agent.activity?{...agent,activity:decision,lastActionAt:next.worldMinute}:elapsed>=ACTION_INTERVAL?{...agent,lastActionAt:next.worldMinute}:agent;
+   return applyActivity(chosen,decision,next.worldMinute,current);
+  });
   next.agents=assignHuntingParties(next.agents);
  }
  return next;
@@ -96,15 +139,21 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
  const v=value as Partial<AiWorldState>;
  return v.version===1&&Number.isInteger(v.worldMinute)&&v.worldMinute!>=0&&v.worldMinute!<1440&&
   typeof v.lastSimulatedAt==="number"&&Number.isFinite(v.lastSimulatedAt)&&Array.isArray(v.agents)&&v.agents.length===10&&
+  new Set(v.agents.map(a=>a?.id)).size===10&&
   v.agents.every(a=>!!a&&typeof a.id==="string"&&AI_AGENT_DEFINITIONS.some(d=>d.id===a.id)&&typeof a.name==="string"&&
    ["warrior","mage","ranger"].includes(a.classId)&&["village","forest"].includes(a.zone)&&
-   ["rest","gather","explore","hunt","return","social"].includes(a.activity)&&Number.isFinite(a.stamina)&&a.stamina>=0&&a.stamina<=100&&
-   Number.isFinite(a.morale)&&a.morale>=0&&a.morale<=100&&Number.isInteger(a.supplies)&&a.supplies>=0&&a.supplies<=9&&
-   Number.isInteger(a.completedHunts)&&a.completedHunts>=0&&Number.isInteger(a.tile?.col)&&Number.isInteger(a.tile?.row)&&
+   ["rest","gather","explore","hunt","return","social"].includes(a.activity)&&
+   ["idle","traveling","working","resting","returning"].includes(a.state)&&
+   Number.isFinite(a.stamina)&&a.stamina>=0&&a.stamina<=100&&Number.isFinite(a.morale)&&a.morale>=0&&a.morale<=100&&
+   Number.isInteger(a.supplies)&&a.supplies>=0&&a.supplies<=9&&Number.isInteger(a.completedHunts)&&a.completedHunts>=0&&
+   Number.isFinite(a.lastActionAt)&&a.lastActionAt>=0&&Number.isInteger(a.tile?.col)&&Number.isInteger(a.tile?.row)&&
+   (a.lastHuntMinute===undefined||Number.isInteger(a.lastHuntMinute)&&a.lastHuntMinute>=0&&a.lastHuntMinute<1440)&&
    (a.adventureWins===undefined||Number.isInteger(a.adventureWins)&&a.adventureWins>=0)&&
    (a.adventureLevel===undefined||Number.isInteger(a.adventureLevel)&&a.adventureLevel>=1)&&
    (a.adventureXp===undefined||Number.isInteger(a.adventureXp)&&a.adventureXp>=0)&&
    (a.adventureGold===undefined||Number.isInteger(a.adventureGold)&&a.adventureGold>=0)&&
    (a.adventureLoot===undefined||Array.isArray(a.adventureLoot)&&a.adventureLoot.every(item=>typeof item==="string"))&&
+   (a.lastHuntSummary===undefined||typeof a.lastHuntSummary==="string")&&
+   (a.lastHuntWon===undefined||typeof a.lastHuntWon==="boolean")&&
    (a.partyId===undefined||a.partyId===null||typeof a.partyId==="string"));
 }

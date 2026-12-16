@@ -3,48 +3,71 @@ import {AI_AGENT_DEFINITIONS,chooseAgentActivity,createAiWorld,isValidAiWorld,se
 import {createCharacter} from "../../src/core/character/character";
 import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
+import {isForestWalkable} from "../../src/core/world/forest";
+import {isWalkable} from "../../src/core/world/map";
 
 describe("autonomous adventurer simulation",()=>{
-  it("creates ten distinct persistent adventurers with class and persona data",()=>{
-    const world=createAiWorld(1000);
-    expect(AI_AGENT_DEFINITIONS).toHaveLength(10);
-    expect(world.agents).toHaveLength(10);
-    expect(new Set(world.agents.map(a=>a.id)).size).toBe(10);
-    expect(world.agents.every(a=>a.persona.length>0)).toBe(true);
-  });
-  it("makes deterministic utility decisions for the same agent and world time",()=>{
-    const agent=createAiWorld(1000).agents[0];
-    expect(chooseAgentActivity(agent,9*60)).toEqual(chooseAgentActivity(agent,9*60));
-  });
-  it("advances schedules and needs without mutating the original state",()=>{
-    const world=createAiWorld(1000);
-    const next=stepAiWorld(world,30);
-    expect(next.worldMinute).toBe(510);
-    expect(next).not.toBe(world);
-    expect(world.worldMinute).toBe(480);
-    expect(next.agents.some(a=>a.lastActionAt>0)).toBe(true);
-    expect(isValidAiWorld(next)).toBe(true);
-  });
-  it("caps offline settlement at eight hours and is idempotent on a second login",()=>{
-    const world=createAiWorld(0);
-    const settled=settleAiOffline(world,48*60*60*1000);
-    expect(settled.worldMinute).toBe((480+480)%1440);
-    expect(settled.lastSimulatedAt).toBe(48*60*60*1000);
-    const again=settleAiOffline(settled,48*60*60*1000);
-    expect(again.worldMinute).toBe(settled.worldMinute);
-  });
-  it("round-trips AI state and migrates version-one saves",()=>{
-    const character=createCharacter();
-    const quests=createQuestJournal();
-    const save=createGameSave(character,quests,1234);
-    expect(parseGameSave(JSON.stringify(save))?.aiWorld.agents).toHaveLength(10);
-    const legacy={version:1,savedAt:1234,character,quests};
-    const migrated=parseGameSave(JSON.stringify(legacy));
-    expect(migrated?.version).toBe(SAVE_VERSION);
-    expect(migrated?.aiWorld.agents).toHaveLength(10);
-  });
-  it("rejects malformed AI state",()=>{
-    const save=createGameSave(createCharacter(),createQuestJournal(),1234);
-    expect(parseGameSave(JSON.stringify({...save,aiWorld:{...save.aiWorld,agents:[]}}))).toBeNull();
-  });
+ it("creates ten distinct persistent adventurers with class and persona data",()=>{
+  const world=createAiWorld(1000);
+  expect(AI_AGENT_DEFINITIONS).toHaveLength(10);
+  expect(world.agents).toHaveLength(10);
+  expect(new Set(world.agents.map(a=>a.id)).size).toBe(10);
+  expect(world.agents.every(a=>a.persona.length>0)).toBe(true);
+ });
+ it("makes deterministic utility decisions for the same agent and world time",()=>{
+  const agent=createAiWorld(1000).agents[0];
+  expect(chooseAgentActivity(agent,9*60)).toEqual(chooseAgentActivity(agent,9*60));
+ });
+ it("advances schedules and needs without mutating the original state",()=>{
+  const world=createAiWorld(1000);
+  const next=stepAiWorld(world,30);
+  expect(next.worldMinute).toBe(510);
+  expect(next).not.toBe(world);
+  expect(world.worldMinute).toBe(480);
+  expect(next.agents.some(a=>a.lastActionAt>0)).toBe(true);
+  expect(isValidAiWorld(next)).toBe(true);
+ });
+ it("caps offline settlement at eight hours and is idempotent on a second login",()=>{
+  const world=createAiWorld(0);
+  const settled=settleAiOffline(world,48*60*60*1000);
+  expect(settled.worldMinute).toBe((480+480)%1440);
+  expect(settled.lastSimulatedAt).toBe(48*60*60*1000);
+  const again=settleAiOffline(settled,48*60*60*1000);
+  expect(again.worldMinute).toBe(settled.worldMinute);
+ });
+ it("round-trips AI state and migrates version-one saves",()=>{
+  const character=createCharacter();
+  const quests=createQuestJournal();
+  const save=createGameSave(character,quests,1234);
+  expect(parseGameSave(JSON.stringify(save))?.aiWorld.agents).toHaveLength(10);
+  const legacy={version:1,savedAt:1234,character,quests};
+  const migrated=parseGameSave(JSON.stringify(legacy));
+  expect(migrated?.version).toBe(SAVE_VERSION);
+  expect(migrated?.aiWorld.agents).toHaveLength(10);
+ });
+ it("normalizes legacy millisecond action timestamps without discarding existing saves",()=>{
+  const world=createAiWorld(0);
+  const legacy={...world,agents:world.agents.map(a=>({...a,lastActionAt:1700000000000}))};
+  expect(isValidAiWorld(legacy)).toBe(true);
+  const next=stepAiWorld(legacy,1);
+  expect(next.agents.every(a=>a.lastActionAt<1440)).toBe(true);
+ });
+ it("rejects malformed AI state",()=>{
+  const save=createGameSave(createCharacter(),createQuestJournal(),1234);
+  expect(parseGameSave(JSON.stringify({...save,aiWorld:{...save.aiWorld,agents:[]}}))).toBeNull();
+ });
+ it("keeps every adventurer on a walkable tile in the correct zone",()=>{
+  const world=stepAiWorld(createAiWorld(0),120);
+  for(const agent of world.agents)expect((agent.zone==="forest"?isForestWalkable:isWalkable)(agent.tile.col,agent.tile.row)).toBe(true);
+ });
+ it("does not repeat a hunt on every minute tick",()=>{
+  const world=createAiWorld(0);
+  const agent=world.agents.find(a=>a.id==="aria")!;
+  const hunting={...world,agents:world.agents.map(a=>a.id===agent.id?{...a,zone:"forest" as const,tile:{col:10,row:8},activity:"hunt" as const,lastActionAt:480}:a)};
+  const once=stepAiWorld(hunting,1).agents.find(a=>a.id==="aria")!;
+  const twice=stepAiWorld({...hunting,worldMinute:481,agents:hunting.agents.map(a=>a.id==="aria"?once:a)},1).agents.find(a=>a.id==="aria")!;
+  expect(once.lastHuntMinute).toBe(481);
+  expect(twice.completedHunts).toBe(once.completedHunts);
+  expect(twice.adventureXp).toBe(once.adventureXp);
+ });
 });
