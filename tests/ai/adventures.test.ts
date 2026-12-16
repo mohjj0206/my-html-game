@@ -1,6 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {assignHuntingParties,resolveAgentHunt,resolvePartyHunt,resolveReadyPartyHunts} from "../../src/core/ai/adventures";
 import {createAiWorld,stepAiWorld} from "../../src/core/ai/agents";
+import {createCharacter} from "../../src/core/character/character";
 import {choosePartyMonsterTarget,simulatePartyCombat,supportHeal} from "../../src/core/ai/tactics";
 
 describe("AI autonomous adventures",()=>{
