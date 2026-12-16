@@ -3,6 +3,7 @@ import { createCharacter } from "../character/character";
 import { createQuestJournal, type QuestJournal } from "../quests/quests";
 import { createAiWorld, isValidAiWorld, type AiWorldState } from "../ai/agents";
 import { isValidPlayerParty, type PlayerPartyState } from "../ai/playerParty";
+import { initializeCompanionResources } from "../ai/companionCombat";
 
 export const SAVE_VERSION = 3;
 export interface GameSave {
@@ -49,7 +50,8 @@ export function parseGameSave(serialized:string):GameSave|null {
     if(!isValidAiWorld(aiWorld))return null;
     const playerParty=Number(value.version)>=3?value.playerParty:null;
     if(playerParty!==null&&!isValidPlayerParty(playerParty,aiWorld))return null;
-    return createGameSave(value.character,value.quests,value.savedAt,aiWorld,playerParty);
+    const normalizedWorld=playerParty?{...aiWorld,agents:aiWorld.agents.map(agent=>agent.id===playerParty.memberId?initializeCompanionResources(agent):agent)}:aiWorld;
+    return createGameSave(value.character,value.quests,value.savedAt,normalizedWorld,playerParty);
   }catch{return null;}
 }
 export function createNewGameState():{character:Character;quests:QuestJournal}{
