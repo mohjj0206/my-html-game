@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {createAiWorld,isValidAiWorld} from "../../src/core/ai/agents";
-import {findPlayerCompanionFollowTile,inviteAgentToPlayerParty,dismissPlayerParty,isValidPlayerParty,PLAYER_PARTY_LIMIT} from "../../src/core/ai/playerParty";
+import {findPlayerCompanionFollowTile,inviteAgentToPlayerParty,dismissPlayerParty,isValidPlayerParty,PLAYER_PARTY_LIMIT,type PlayerPartyState} from "../../src/core/ai/playerParty";
 import {createCharacter} from "../../src/core/character/character";
 import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
@@ -26,9 +26,9 @@ describe("player and AI companion party",()=>{
   expect(inviteAgentToPlayerParty(trusted(),{...player,tile:{col:1,row:1}},500,null).reason).toContain("距離太遠");
  });
  it("supports three companions and rejects a fourth or duplicate member",()=>{
-  let state=null;
+  let state:PlayerPartyState|null=null;
   for(let i=0;i<PLAYER_PARTY_LIMIT;i++){
-   const result=inviteAgentToPlayerParty(trusted(i),player,500+i,nullOrState(state));
+   const result=inviteAgentToPlayerParty(trusted(i),player,500+i,state);
    expect(result.accepted).toBe(true);state=result.state;
   }
   const full=inviteAgentToPlayerParty(trusted(3),player,510,state);
@@ -78,4 +78,3 @@ describe("player and AI companion party",()=>{
   expect(parseGameSave(JSON.stringify(v2))?.playerParty).toBeNull();
  });
 });
-function nullOrState<T>(state:T|null):T|null{return state;}
