@@ -73,8 +73,8 @@ describe("class-role player companions",()=>{
     expect(orderCompanionsForAction([mage,ranger,warrior],1).map(a=>a.id)).toEqual(["warrior","ranger","mage"]);
   });
   it("selects only one eligible frontline guard and prefers the healthiest warrior",()=>{
-    const fragile={...initializeCompanionResources({...base,id:"fragile",classId:"warrior"}),companionHp:15};
-    const healthy={...initializeCompanionResources({...base,id:"healthy",classId:"warrior"}),companionHp:100};
+    const fragile={...initializeCompanionResources({...base,id:"fragile",classId:"warrior",tile:near}),companionHp:15};
+    const healthy={...initializeCompanionResources({...base,id:"healthy",classId:"warrior",tile:near}),companionHp:100};
     const far={...healthy,id:"far",tile:{col:1,row:1}};
     expect(selectCompanionGuard([fragile,far,healthy],playerTile)?.id).toBe("healthy");
     expect(selectCompanionGuard([fragile,far],playerTile)?.id).toBe("fragile");
