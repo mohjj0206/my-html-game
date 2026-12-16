@@ -80,7 +80,7 @@ describe("player and AI companion party",()=>{
   expect(ranger).toEqual({col:9,row:9});
   expect(warrior).not.toEqual(mage);
  });
- it("validates and persists a multi-member party in version-four saves",()=>{
+ it("validates and persists a multi-member party in version-five saves",()=>{
   let state:PlayerPartyState|null=null;
   for(let i=0;i<3;i++)state=inviteAgentToPlayerParty(trusted(i),player,500+i,state).state;
   expect(isValidPlayerParty(state,world)).toBe(true);
@@ -97,7 +97,7 @@ describe("player and AI companion party",()=>{
   const legacyParty={memberId:world.agents[0].id,joinedAt:500,lastInviteAt:500};
   const v3={version:3,savedAt:1234,character:createCharacter(),quests:createQuestJournal(),aiWorld:world,playerParty:legacyParty};
   const migrated=parseGameSave(JSON.stringify(v3));
-  expect(migrated?.version).toBe(4);
+  expect(migrated?.version).toBe(SAVE_VERSION);
   expect(migrated?.playerParty?.memberIds).toEqual([world.agents[0].id]);
   const v2={version:2,savedAt:1234,character:createCharacter(),quests:createQuestJournal(),aiWorld:world};
   expect(parseGameSave(JSON.stringify(v2))?.playerParty).toBeNull();

@@ -7,6 +7,7 @@ import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
 import { canJoinCompanionHunt, companionMaxHp, companionMaxMp, recoverCompanionResources } from "./companionCombat";
 import { isValidCompanionEquipment } from "./companionEquipment";
+import { getWeatherActivityModifier, getWorldWeather } from "../world/weather";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -62,6 +63,7 @@ export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
  const scored=options.map((activity,index)=>{
   let score=scheduleBias(activity,minute);
+  score+=getWeatherActivityModifier(activity,getWorldWeather(minute).kind);
   if(agent.preferred.includes(activity))score+=18-agent.preferred.indexOf(activity)*5;
   if(activity==="rest")score+=(100-agent.stamina)*0.9;
   // Companions with depleted combat resources should pause dangerous activities and recover.
@@ -184,9 +186,26 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
  }
  return next;
 }
+export const ACTIVE_WORLD_MINUTE_MS=5000;
+export const MAX_ACTIVE_CATCHUP_MINUTES=480;
+/** Catch up bounded world time after a backgrounded/suspended browser tab. */
+export function advanceAiWorldByElapsedTime(world:AiWorldState,now=Date.now(),minuteDurationMs=ACTIVE_WORLD_MINUTE_MS,maxMinutes=MAX_ACTIVE_CATCHUP_MINUTES):AiWorldState{
+ if(!Number.isFinite(now)||!Number.isFinite(world.lastSimulatedAt)||now<=world.lastSimulatedAt)return world;
+ const interval=Number.isFinite(minuteDurationMs)&&minuteDurationMs>0?minuteDurationMs:ACTIVE_WORLD_MINUTE_MS;
+ const limit=clamp(Number.isFinite(maxMinutes)?Math.floor(maxMinutes):MAX_ACTIVE_CATCHUP_MINUTES,0,720);
+ const elapsedMinutes=Math.min(limit,Math.floor((now-world.lastSimulatedAt)/interval));
+ if(elapsedMinutes<=0)return world;
+ return {...stepAiWorld(world,elapsedMinutes),lastSimulatedAt:now};
+}
 export function settleAiOffline(world:AiWorldState,now=Date.now(),maxOfflineMs=8*60*60*1000):AiWorldState{
- const elapsed=clamp(now-world.lastSimulatedAt,0,maxOfflineMs);
- const settled=stepAiWorld(world,Math.min(480,Math.floor(elapsed/60000)));
+ // A clock rollback must never rewind the persisted simulation timestamp.
+ if(!Number.isFinite(now)||!Number.isFinite(world.lastSimulatedAt)||now<=world.lastSimulatedAt)return world;
+ const offlineLimit=Number.isFinite(maxOfflineMs)&&maxOfflineMs>0?maxOfflineMs:8*60*60*1000;
+ const elapsed=Math.min(now-world.lastSimulatedAt,offlineLimit);
+ const minutes=Math.min(480,Math.floor(elapsed/60000));
+ const settled=minutes>0?stepAiWorld(world,minutes):world;
+ // Consume the full elapsed wall time, including time beyond the cap, so the
+ // same offline interval cannot be granted again on the next load.
  return {...settled,lastSimulatedAt:now};
 }
 export function agentActivityLabel(activity:AgentActivity):string{return labels[activity];}

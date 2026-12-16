@@ -12,6 +12,23 @@ describe("versioned game save", () => {
     const loaded = parseGameSave(JSON.stringify(save));
     expect(loaded).toEqual(save);
     expect(loaded?.version).toBe(SAVE_VERSION);
+    expect(loaded?.playerLocation).toEqual({zone:"village",tile:{col:10,row:8}});
+  });
+
+  it("persists the player zone and exact tile across reloads",()=>{
+    const base=createGameSave(createCharacter(),createQuestJournal(),123);
+    const save=createGameSave(base.character,base.quests,base.savedAt,base.aiWorld,null,{zone:"forest",tile:{col:9,row:8}});
+    const loaded=parseGameSave(JSON.stringify(save));
+    expect(loaded?.playerLocation).toEqual({zone:"forest",tile:{col:9,row:8}});
+  });
+
+  it("migrates version-four saves without a player location to the village spawn",()=>{
+    const base=createGameSave(createCharacter(),createQuestJournal(),123);
+    const legacy={...base,version:4};
+    delete (legacy as Partial<typeof legacy>).playerLocation;
+    const loaded=parseGameSave(JSON.stringify(legacy));
+    expect(loaded?.version).toBe(SAVE_VERSION);
+    expect(loaded?.playerLocation).toEqual({zone:"village",tile:{col:10,row:8}});
   });
 
   it("persists AI memories and relationship scores across reloads",()=>{
@@ -46,7 +63,7 @@ describe("versioned game save", () => {
     const invited=inviteAgentToPlayerParty(agent,{zone:"village",tile:{col:10,row:9}},500,null);
     const legacy={...base,version:3,playerParty:{memberId:agent.id,joinedAt:500,lastInviteAt:500}};
     const loaded=parseGameSave(JSON.stringify(legacy));
-    expect(loaded?.version).toBe(4);
+    expect(loaded?.version).toBe(SAVE_VERSION);
     expect(loaded?.playerParty?.memberIds).toEqual([agent.id]);
     expect(loaded?.aiWorld.agents.find(item=>item.id===agent.id)?.companionHp).toBe(92);
     expect(invited.accepted).toBe(true);

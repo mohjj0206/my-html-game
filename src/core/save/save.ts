@@ -5,7 +5,8 @@ import { createAiWorld, isValidAiWorld, type AiWorldState } from "../ai/agents";
 import { isValidPlayerParty, type PlayerPartyState } from "../ai/playerParty";
 import { initializeCompanionResources } from "../ai/companionCombat";
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+export interface PlayerLocation { zone: "village" | "forest"; tile: { col: number; row: number }; }
 export interface GameSave {
   version: typeof SAVE_VERSION;
   savedAt: number;
@@ -13,9 +14,15 @@ export interface GameSave {
   quests: QuestJournal;
   aiWorld: AiWorldState;
   playerParty: PlayerPartyState | null;
+  playerLocation: PlayerLocation;
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+export function isValidPlayerLocation(value: unknown): value is PlayerLocation {
+  if (!isRecord(value) || !["village", "forest"].includes(String(value.zone)) || !isRecord(value.tile)) return false;
+  return Number.isInteger(value.tile.col) && Number(value.tile.col) >= 0 && Number(value.tile.col) <= 100 &&
+    Number.isInteger(value.tile.row) && Number(value.tile.row) >= 0 && Number(value.tile.row) <= 100;
 }
 function isCharacter(value: unknown): value is Character {
   if (!isRecord(value)) return false;
@@ -37,14 +44,14 @@ function isQuestJournal(value:unknown):value is QuestJournal {
     Number.isInteger(quest.defeats)&&quest.defeats>=0&&quest.defeats<=3&&
     (quest.status!=="completed"||quest.defeats===3)&&(quest.status!=="available"||quest.defeats===0);
 }
-export function createGameSave(character:Character,quests:QuestJournal,savedAt=Date.now(),aiWorld:AiWorldState=createAiWorld(savedAt),playerParty:PlayerPartyState|null=null):GameSave {
+export function createGameSave(character:Character,quests:QuestJournal,savedAt=Date.now(),aiWorld:AiWorldState=createAiWorld(savedAt),playerParty:PlayerPartyState|null=null,playerLocation:PlayerLocation={zone:"village",tile:{col:10,row:8}}):GameSave {
   return {version:SAVE_VERSION,savedAt,character:{...character,inventory:[...character.inventory],equipment:{...character.equipment}},
-    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))},playerParty:playerParty?{...playerParty,memberIds:[...playerParty.memberIds]}:null};
+    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))},playerParty:playerParty?{...playerParty,memberIds:[...playerParty.memberIds]}:null,playerLocation:{zone:playerLocation.zone,tile:{...playerLocation.tile}}};
 }
 export function parseGameSave(serialized:string):GameSave|null {
   try{
     const value:unknown=JSON.parse(serialized);
-    if(!isRecord(value)||![1,2,3,SAVE_VERSION].includes(Number(value.version))||typeof value.savedAt!=="number"||
+    if(!isRecord(value)||![1,2,3,4,SAVE_VERSION].includes(Number(value.version))||typeof value.savedAt!=="number"||
       !Number.isFinite(value.savedAt)||!isCharacter(value.character)||!isQuestJournal(value.quests))return null;
     const aiWorld=value.version===1?createAiWorld(value.savedAt):value.aiWorld;
     if(!isValidAiWorld(aiWorld))return null;
@@ -54,7 +61,8 @@ export function parseGameSave(serialized:string):GameSave|null {
     if(playerParty!==null&&!isValidPlayerParty(playerParty,aiWorld))return null;
     const memberIds=playerParty?.memberIds??[];
     const normalizedWorld=memberIds.length?{...aiWorld,agents:aiWorld.agents.map(agent=>memberIds.includes(agent.id)?initializeCompanionResources(agent):agent)}:aiWorld;
-    return createGameSave(value.character,value.quests,value.savedAt,normalizedWorld,playerParty);
+    const playerLocation=isValidPlayerLocation(value.playerLocation)?value.playerLocation:{zone:"village" as const,tile:{col:10,row:8}};
+    return createGameSave(value.character,value.quests,value.savedAt,normalizedWorld,playerParty,playerLocation);
   }catch{return null;}
 }
 export function createNewGameState():{character:Character;quests:QuestJournal}{
