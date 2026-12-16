@@ -13,7 +13,7 @@ export interface Agent {
   id:string; name:string; classId:AgentClass; persona:string; home:"village"|"forest";
   preferred:AgentActivity[]; tile:TilePoint; zone:"village"|"forest"; activity:AgentActivity;
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
-  adventureWins?:number; adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; partyId?:string|null;
+  adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number; adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; partyId?:string|null;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
