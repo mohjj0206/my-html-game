@@ -72,6 +72,27 @@ describe("AI autonomous adventures",()=>{
     expect(one[1].memories?.at(-1)).toContain(one[0].name);
   });
 
+  it("persists player companion HP and MP spent during a shared party encounter",()=>{
+    const world=createAiWorld(0);
+    const warrior={...world.agents.find(agent=>agent.classId==="warrior")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},companionHp:60,companionMp:30};
+    const mage={...world.agents.find(agent=>agent.classId==="mage")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:9},companionHp:38,companionMp:45};
+    const [nextWarrior,nextMage]=resolvePartyHunt(warrior,mage,"wolf","510:hunt-aria-borin");
+    expect(nextWarrior.companionHp).toBeLessThan(60);
+    expect(nextWarrior.companionMp).toBeLessThanOrEqual(30);
+    expect(nextMage.companionMp).toBeLessThan(45);
+    expect(nextMage.companionHp).toBeLessThanOrEqual(38);
+  });
+
+  it("marks a defeated player companion down and schedules revival once",()=>{
+    const world=createAiWorld(0);
+    const warrior={...world.agents.find(agent=>agent.classId==="warrior")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},stamina:10,companionHp:1,companionMp:0};
+    const mage={...world.agents.find(agent=>agent.classId==="mage")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:9},stamina:10,companionHp:1,companionMp:0};
+    const [nextWarrior,nextMage]=resolvePartyHunt(warrior,mage,"wolf","510:hunt-aria-borin");
+    const defeated=[nextWarrior,nextMage].find(agent=>agent.companionHp===0);
+    expect(defeated).toBeDefined();
+    expect(defeated?.companionDownUntilMinute).toBe(540);
+  });
+
   it("applies companion equipment and combat tactics to autonomous party battles",()=>{
     const world=createAiWorld(0);
     const baseWarrior={...world.agents.find(agent=>agent.classId==="warrior")!,stamina:90};
