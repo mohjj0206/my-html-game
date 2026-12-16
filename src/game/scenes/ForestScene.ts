@@ -18,6 +18,7 @@ import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
 import { getWorldAtmosphere } from "../../core/world/atmosphere";
+import { getWorldWeather } from "../../core/world/weather";
 import { tileToScreen, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WORLD_ORIGIN_X, WORLD_ORIGIN_Y, type TilePoint } from "../../core/world/map";
 
 const keyOf = (p: TilePoint): string => `${p.col},${p.row}`;
@@ -60,6 +61,9 @@ export class ForestScene extends Phaser.Scene {
   private partyWindow: Phaser.GameObjects.Container | null = null;
   private atmosphereOverlay!: Phaser.GameObjects.Rectangle;
   private atmosphereSignature = "";
+  private weatherOverlay!: Phaser.GameObjects.Rectangle;
+  private weatherLines: Phaser.GameObjects.Line[] = [];
+  private weatherSignature = "";
 
   constructor() { super("ForestScene"); }
 
@@ -82,6 +86,7 @@ export class ForestScene extends Phaser.Scene {
     this.createHud();
     this.createAiPanel();
     this.createAtmosphereOverlay();
+    this.createWeatherEffects();
     this.configureInput();
     this.cameras.main.setBounds(0, 0, 960, 540);
     this.cameras.main.setZoom(1.12);
@@ -92,6 +97,7 @@ export class ForestScene extends Phaser.Scene {
   update(time: number): void {
     if (!this.cursors || !this.keys) return;
     this.updateAtmosphere();
+    this.updateWeather();
     this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
@@ -277,6 +283,33 @@ export class ForestScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(1500);
     this.updateAtmosphere();
+  }
+
+  private createWeatherEffects(): void {
+    this.weatherOverlay = this.add.rectangle(480, 270, 960, 540, 0x77899a, 0)
+      .setScrollFactor(0)
+      .setDepth(1501);
+    for (let index = 0; index < 24; index += 1) {
+      const x = (index * 83) % 960;
+      const line = this.add.line(0, -24, x, 0, x + 9, 22, 0xb8d5e2, 0.42)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(1502)
+        .setVisible(false);
+      this.weatherLines.push(line);
+      this.tweens.add({ targets: line, y: 560, duration: 680 + (index % 6) * 95, delay: index * 55, repeat: -1 });
+    }
+    this.updateWeather();
+  }
+
+  private updateWeather(): void {
+    if (!this.weatherOverlay || !this.aiWorld) return;
+    const weather = getWorldWeather(this.aiWorld.worldMinute);
+    const signature = weather.kind + ":" + weather.tint + ":" + weather.alpha;
+    if (signature === this.weatherSignature) return;
+    this.weatherOverlay.setFillStyle(weather.tint, weather.alpha);
+    for (const line of this.weatherLines) line.setVisible(weather.rain);
+    this.weatherSignature = signature;
   }
 
   private updateAtmosphere(): void {

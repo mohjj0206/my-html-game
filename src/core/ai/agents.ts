@@ -7,6 +7,7 @@ import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
 import { canJoinCompanionHunt, companionMaxHp, companionMaxMp, recoverCompanionResources } from "./companionCombat";
 import { isValidCompanionEquipment } from "./companionEquipment";
+import { getWeatherActivityModifier, getWorldWeather } from "../world/weather";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -62,6 +63,7 @@ export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
  const scored=options.map((activity,index)=>{
   let score=scheduleBias(activity,minute);
+  score+=getWeatherActivityModifier(activity,getWorldWeather(minute).kind);
   if(agent.preferred.includes(activity))score+=18-agent.preferred.indexOf(activity)*5;
   if(activity==="rest")score+=(100-agent.stamina)*0.9;
   // Companions with depleted combat resources should pause dangerous activities and recover.
