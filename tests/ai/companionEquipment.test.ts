@@ -30,7 +30,7 @@ describe("companion equipment",()=>{
   const result=resolveCompanionGuard(warrior,{...player,hp:90},20,near,playerTile,100);
   expect(result.prevented).toBe(8);
   expect(result.agent.companionHp).toBe(115);
-  expect(result.player.hp).toBe(82);
+  expect(result.player.hp).toBe(78);
  });
  it("rejects non-equipment, missing items and duplicate equipped items without mutation",()=>{
   expect(equipCompanionItem(base,["治療藥水"],"治療藥水").success).toBe(false);
