@@ -8,6 +8,7 @@ import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
+import { FOREST_START } from "../../core/world/forest";
 import {
   isWalkable, tileKindAt, tileToScreen, TILE_HALF_HEIGHT,
   TILE_HALF_WIDTH, VILLAGE_MAP, WORLD_ORIGIN_X, WORLD_ORIGIN_Y,
@@ -57,9 +58,16 @@ export class BootScene extends Phaser.Scene {
     this.questJournal = this.registry.get("questJournal") as QuestJournal;
     this.aiWorld = settleAiOffline(saved?.aiWorld ?? createAiWorld(), Date.now());
     this.playerParty = saved?.playerParty ?? null;
+    const playerLocation=saved?.playerLocation??{zone:"village" as const,tile:{col:10,row:8}};
+    this.registry.set("playerLocation",playerLocation);
+    if(playerLocation.zone==="village")this.playerTile=isWalkable(playerLocation.tile.col,playerLocation.tile.row)?{...playerLocation.tile}:{col:10,row:8};
     this.registry.set("playerParty",this.playerParty);
     this.registry.set("aiWorld", this.aiWorld);
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, playerLocation);
+    if(playerLocation.zone==="forest"){
+      this.scene.start("ForestScene");
+      return;
+    }
     this.cameras.main.setBackgroundColor("#182820");
     this.drawWorld();
     this.createResidents();
@@ -93,7 +101,9 @@ export class BootScene extends Phaser.Scene {
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
       this.movePartyMemberToZone("forest");
-      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
+      const forestLocation={zone:"forest" as const,tile:{...FOREST_START}};
+      this.registry.set("playerLocation",forestLocation);
+      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, forestLocation);
       this.scene.start("ForestScene");
       return;
     }
@@ -251,7 +261,7 @@ export class BootScene extends Phaser.Scene {
     if(this.playerParty){const ids=new Set(this.playerParty.memberIds),companions=before.agents.filter(agent=>ids.has(agent.id));this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>{const companion=companions.find(item=>item.id===agent.id);return companion?{...agent,zone:"village" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent;})};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
     this.refreshAiPanel();
     this.syncAiActors();
   }
@@ -361,7 +371,7 @@ export class BootScene extends Phaser.Scene {
       this.questJournal = acceptForestPatrol(this.questJournal);
       this.registry.set("questJournal", this.questJournal);
       const character = this.registry.get("playerCharacter");
-      saveBrowserGame(character, this.questJournal, this.aiWorld, this.playerParty);
+      saveBrowserGame(character, this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
       this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
     } else {
       this.dialogueText.setText(`${resident.definition.greeting}\n\n${questStatusText(this.questJournal)}`);
@@ -392,7 +402,7 @@ export class BootScene extends Phaser.Scene {
     const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     nameLabel.setText(`${agent.name} · ${relationshipLabel(result.relationship)}`);
     this.dialogueText.setText(`${result.response}\n\n${result.accepted?"彼此關係："+relationshipLabel(result.relationship)+"（"+(result.relationship>=0?"+":"")+(result.relationship-(agent.relationships?.player??0))+"）": "你們剛談過，對方希望稍後再聊。"}\n\nE / ESC 關閉`);
-    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,this.playerParty);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
     this.dialogueAgentId=null;
     this.refreshAiPanel();
   }
@@ -401,7 +411,7 @@ export class BootScene extends Phaser.Scene {
     this.dialoguePanel.setVisible(false);
     this.dialogueOpen = false;
     this.dialogueAgentId = null;
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
   }
 
   private movePlayer(direction: MoveDirection, time: number): void {
@@ -431,7 +441,7 @@ export class BootScene extends Phaser.Scene {
       this.registry.set("aiWorld",this.aiWorld);
       this.registry.set("playerParty",this.playerParty);
       this.refreshAiPanel();
-      saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,this.playerParty);
+      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
     }
   }
 
@@ -448,7 +458,7 @@ export class BootScene extends Phaser.Scene {
     this.registry.set("playerParty",this.playerParty);
     this.dialogueText.setText(result.reason+"\\n\\nE / ESC 關閉");
     this.refreshAiPanel();
-    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,this.playerParty);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
   }
 
   private movePartyMemberToZone(zone:"village"|"forest"):void{
