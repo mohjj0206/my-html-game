@@ -4,7 +4,7 @@ import { isWalkable } from "../world/map";
 import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
-import { resolveSocialInteractions } from "./social";
+import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
