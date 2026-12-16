@@ -55,6 +55,6 @@ describe("forest encounters", () => {
     expect(later.attack).toBe(base.attack + 2);
     expect(later.xpReward).toBe(base.xpReward + 8);
     expect(later.goldMax).toBe(base.goldMax + 2);
-    expect(later.elite).toBeUndefined();
+    expect(later.elite).toBe(false);
   });
 });
