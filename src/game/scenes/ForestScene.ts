@@ -3,6 +3,7 @@ import { changeCharacterClass, CLASS_LABELS, createCharacter, type Character, ty
 import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../core/combat/combat";
 import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
 import { grantExperience, rollLoot } from "../../core/progression/progression";
+import { equipItem, useConsumable } from "../../core/inventory/items";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -21,10 +22,12 @@ export class ForestScene extends Phaser.Scene {
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I", Phaser.Input.Keyboard.Key>;
   private statusText!: Phaser.GameObjects.Text;
   private monsterText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
+  private inventoryText!: Phaser.GameObjects.Text;
+  private inventoryOpen = false;
   private logs: string[] = [];
   private nextPlayerMoveAt = 0;
   private nextMonsterTurnAt = 0;
@@ -59,6 +62,9 @@ export class ForestScene extends Phaser.Scene {
       return;
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.C)) this.cycleClass();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.I)) { this.inventoryOpen = !this.inventoryOpen; this.refreshHud(); }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.equipFirstItem();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.P)) this.useFirstPotion();
     if (time >= this.nextPlayerMoveAt) {
       const direction = this.readDirection();
       if (direction) this.movePlayer(direction, time);
@@ -79,7 +85,10 @@ export class ForestScene extends Phaser.Scene {
       Q: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q),
       ONE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       C: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C),
-      R: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R)
+      R: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R),
+      E: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
+      P: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P),
+      I: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I)
     };
   }
 
@@ -175,10 +184,15 @@ export class ForestScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f1c1a4",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setScrollFactor(0).setDepth(2001);
-    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 職業技能｜C 切換職業｜R 返回晨曦村", {
+    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜E 裝備｜P 藥水｜I 背包｜C 職業｜R 返回", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+    this.inventoryText = this.add.text(590, 18, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#e8e1cd",
+      backgroundColor: "#14231df2", padding: { x: 10, y: 9 }, lineSpacing: 5,
+      wordWrap: { width: 320 }
+    }).setScrollFactor(0).setDepth(2002).setVisible(false);
     this.logText = this.add.text(16, 430, "", {
       fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#e5e3d8",
       backgroundColor: "#14231de8", padding: { x: 9, y: 8 }, lineSpacing: 4,
@@ -256,6 +270,24 @@ export class ForestScene extends Phaser.Scene {
     });
   }
 
+  private equipFirstItem(): void {
+    const itemName = this.character.inventory.find(name => name === "鐵劍" || name === "皮革護甲");
+    if (!itemName) { this.addLog("背包中沒有可裝備的武器或護甲。"); return; }
+    const result = equipItem(this.character, itemName);
+    this.character = result.character;
+    this.addLog(result.message);
+    this.refreshHud();
+  }
+
+  private useFirstPotion(): void {
+    const itemName = this.character.inventory.find(name => name === "治療藥水" || name === "魔力藥水");
+    if (!itemName) { this.addLog("背包中沒有可使用的藥水。"); return; }
+    const result = useConsumable(this.character, itemName);
+    this.character = result.character;
+    this.addLog(result.message);
+    this.refreshHud();
+  }
+
   private cycleClass(): void {
     const index = CLASSES.indexOf(this.character.classId);
     const nextClass = CLASSES[(index + 1) % CLASSES.length];
@@ -279,6 +311,12 @@ export class ForestScene extends Phaser.Scene {
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
       `EXP ${this.character.xp}/${this.character.xpToNext}　金幣 ${this.character.gold}\n` +
       `技能：${skillLabel(skill)}`
+    );
+    const weapon = this.character.equipment.weapon ?? "無";
+    const armor = this.character.equipment.armor ?? "無";
+    this.inventoryText.setVisible(this.inventoryOpen);
+    this.inventoryText.setText(
+      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n裝備\n武器：${weapon}\n護甲：${armor}\n\nE 裝備第一件裝備｜P 使用第一瓶藥水`
     );
     this.monsterText.setText(this.monsterState.hp > 0
       ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`

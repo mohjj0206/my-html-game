@@ -1,3 +1,5 @@
+import { ITEMS, type EquipmentSlot } from "../inventory/items";
+
 export type CharacterClass = "warrior" | "mage" | "ranger";
 
 export interface Character {
@@ -15,6 +17,7 @@ export interface Character {
   magic: number;
   gold: number;
   inventory: string[];
+  equipment: Record<EquipmentSlot, string | null>;
 }
 
 const CLASS_STATS: Record<CharacterClass, Pick<Character, "maxHp" | "maxMp" | "attack" | "defense" | "magic">> = {
@@ -35,12 +38,16 @@ export function createCharacter(classId: CharacterClass = "warrior", name = "冒
     name, classId, level: 1, xp: 0, xpToNext: 100,
     hp: stats.maxHp, maxHp: stats.maxHp, mp: stats.maxMp, maxMp: stats.maxMp,
     attack: stats.attack, defense: stats.defense, magic: stats.magic,
-    gold: 0, inventory: []
+    gold: 0, inventory: [], equipment: { weapon: null, armor: null }
   };
 }
 
 export function changeCharacterClass(character: Character, classId: CharacterClass): Character {
   const fresh = createCharacter(classId, character.name);
+  const weapon = character.equipment.weapon ? ITEMS[character.equipment.weapon] : undefined;
+  const armor = character.equipment.armor ? ITEMS[character.equipment.armor] : undefined;
+  const weaponBonus = weapon?.kind === "equipment" ? weapon.attackBonus : 0;
+  const armorBonus = armor?.kind === "equipment" ? armor.defenseBonus : 0;
   return {
     ...fresh,
     level: character.level,
@@ -50,8 +57,9 @@ export function changeCharacterClass(character: Character, classId: CharacterCla
     mp: fresh.maxMp,
     gold: character.gold,
     inventory: [...character.inventory],
-    attack: fresh.attack + Math.max(0, character.level - 1) * 2,
-    defense: fresh.defense + Math.floor(Math.max(0, character.level - 1) / 2),
+    equipment: { ...character.equipment },
+    attack: fresh.attack + Math.max(0, character.level - 1) * 2 + weaponBonus,
+    defense: fresh.defense + Math.floor(Math.max(0, character.level - 1) / 2) + armorBonus,
     magic: fresh.magic + Math.max(0, character.level - 1) * 2
   };
 }

@@ -20,6 +20,13 @@ describe("character progression and rewards", () => {
     expect(result.levelsGained).toBe(2);
   });
 
+  it("can roll useful consumable and equipment drops", () => {
+    const wolf = createMonster("wolf");
+    const values = [0.5, 0.35];
+    let index = 0;
+    expect(rollLoot(wolf, () => values[index++]).item).toBe("皮革護甲");
+  });
+
   it("rolls bounded deterministic gold and item drops", () => {
     const monster = createMonster("slime");
     const values = [0.99, 0.1];
