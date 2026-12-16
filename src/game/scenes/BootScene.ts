@@ -527,7 +527,6 @@ export class BootScene extends Phaser.Scene {
     this.dialogueText.setText(`${result.response}\n\n${result.accepted?"彼此關係："+relationshipLabel(result.relationship)+"（"+(result.relationship>=0?"+":"")+(result.relationship-(agent.relationships?.player??0))+"）": "你們剛談過，對方希望稍後再聊。"}\n\n你仍可邀請同行或讓隊友離隊。`);
     this.dialogueChoiceButtons.forEach((button, index) => button.setVisible(index >= 4));
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
-    this.dialogueAgentId=null;
     this.refreshAiPanel();
   }
 
