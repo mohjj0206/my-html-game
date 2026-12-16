@@ -9,6 +9,7 @@ import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { findPlayerCompanionFollowTile, type PlayerPartyState } from "../../core/ai/playerParty";
+import { resolveCompanionGuard, resolveCompanionOffense } from "../../core/ai/companionCombat";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -409,15 +410,16 @@ export class ForestScene extends Phaser.Scene {
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
     const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
-    if(result.damage>0&&companion&&companion.stamina>0&&this.monsterState.hp>0&&distance(companion.tile,this.monsterTile)<=2&&distance(companion.tile,this.playerTile)<=3){
-      const ally=createCharacter(companion.classId,companion.name);
-      const allyDamage=calculateDamage(ally.attack+(companion.adventureLevel??1)-1,this.monsterState.defense,companion.classId==="mage"?1.25:1.1);
-      this.monsterState={...this.monsterState,hp:Math.max(0,this.monsterState.hp-allyDamage)};
-      this.addLog(`${companion.name} 協同攻擊，造成 ${allyDamage} 點傷害。`);
-      const member=this.aiWorld.agents.find(agent=>agent.id===companion.id)!;
-      this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===member.id?{...agent,stamina:Math.max(0,agent.stamina-1),memories:[...(agent.memories??[]),`與玩家共同對抗${this.monsterState.name}，協同造成 ${allyDamage} 傷害。`].slice(-12)}:agent)};
-      const label=this.add.text(this.monster.x,this.monster.y-38,"隊友 -"+allyDamage,{fontSize:"11px",color:"#a9efb0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
-      this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:450,onComplete:()=>label.destroy()});
+    if(result.damage>0&&companion&&this.monsterState.hp>0){
+      const support=resolveCompanionOffense(companion,this.character,this.monsterState,companion.tile,this.playerTile,this.monsterTile,this.aiWorld.worldMinute);
+      this.character=support.player;
+      this.monsterState=support.monster;
+      this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?support.agent:agent)};
+      if(support.message){
+        this.addLog(support.message);
+        const label=this.add.text(this.monster.x,this.monster.y-38,support.kind==="heal"?"+"+support.amount+" HP":"隊友 -"+support.amount,{fontSize:"11px",color:"#a9efb0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
+        this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:450,onComplete:()=>label.destroy()});
+      }
     }
     this.nextAttackAt = time + this.attackCooldown;
     if (this.monsterState.hp <= 0) this.resolveVictory();
@@ -430,7 +432,13 @@ export class ForestScene extends Phaser.Scene {
     const decision = decideMonsterBehavior(this.monsterTile, this.playerTile, this.monsterHome, this.monsterTurnCount, this.monsterState.hp, this.monsterState.maxHp);
     if (decision.behavior === "attack") {
       const result = monsterAttack(this.character, this.monsterState);
-      this.character = result.character;
+      const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
+      if(companion){
+        const guard=resolveCompanionGuard(companion,this.character,result.damage,companion.tile,this.playerTile);
+        this.character=guard.player;
+        this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?guard.agent:agent)};
+        if(guard.message)this.addLog(guard.message);
+      }else this.character=result.character;
       this.addLog(result.message);
       this.showCombatImpact(this.player, result.damage);
       if (this.character.hp <= 0) {
@@ -526,8 +534,10 @@ export class ForestScene extends Phaser.Scene {
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
       `EXP ${this.character.xp}/${this.character.xpToNext}　金幣 ${this.character.gold}\n` +
-      `技能：${skillLabel(skill)}`
+      `技能：${skillLabel(skill)}${partyLine}`
     );
+    const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId):undefined;
+    const partyLine=companion?`\n隊友：${companion.name}｜${companion.classId==="warrior"?"戰士":companion.classId==="mage"?"法師":"遊俠"} HP ${companion.companionHp??0}/${companion.classId==="warrior"?120:companion.classId==="mage"?76:92} MP ${companion.companionMp??0}｜體力 ${companion.stamina}`:"\n隊伍：目前沒有隊友";
     const weapon = this.character.equipment.weapon ?? "無";
     const armor = this.character.equipment.armor ?? "無";
     this.inventoryText.setVisible(this.inventoryOpen);
