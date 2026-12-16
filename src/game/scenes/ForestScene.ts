@@ -6,6 +6,7 @@ import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
 import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
+import type { PlayerLocation } from "../../core/save/save";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { dismissPlayerParty, findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
@@ -68,7 +69,8 @@ export class ForestScene extends Phaser.Scene {
     this.playerParty = (this.registry.get("playerParty") as PlayerPartyState | null | undefined) ?? null;
     if(this.playerParty){const ids=new Set(this.playerParty.memberIds);this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>ids.has(agent.id)?{...agent,zone:"forest" as const,tile:{col:9+this.playerParty!.memberIds.indexOf(agent.id),row:8},activity:"explore" as const,state:"traveling" as const}:agent)};}
     this.registry.set("aiWorld", this.aiWorld);
-    this.playerTile = { ...FOREST_START };
+    const savedLocation=this.registry.get("playerLocation") as PlayerLocation | undefined;
+    this.playerTile=savedLocation?.zone==="forest"&&isForestWalkable(savedLocation.tile.col,savedLocation.tile.row)?{...savedLocation.tile}:{...FOREST_START};
     this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
     this.cameras.main.setBackgroundColor("#17251d");
     this.drawForest();
@@ -89,7 +91,9 @@ export class ForestScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
       this.movePartyMemberToZone("village");
-      saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
+      const villageLocation={zone:"village" as const,tile:{col:10,row:8}};
+      this.registry.set("playerLocation",villageLocation);
+      saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, villageLocation);
       this.scene.start("BootScene");
       return;
     }
@@ -272,7 +276,7 @@ export class ForestScene extends Phaser.Scene {
     if(this.playerParty){const ids=new Set(this.playerParty.memberIds),companions=before.agents.filter(agent=>ids.has(agent.id));this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>{const companion=companions.find(item=>item.id===agent.id);if(!companion)return agent;const resting=companion.activity==="rest"||(companion.companionHp??1)<=0;return {...agent,zone:"forest" as const,tile:{...companion.tile},activity:resting?"rest" as const:"social" as const,state:resting?"resting" as const:"idle" as const};})};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
-    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, {zone:"forest",tile:{...this.playerTile}});
     this.refreshAiPanel();
     this.syncAiActors();
     for (const agent of this.aiWorld.agents) {
@@ -722,7 +726,7 @@ export class ForestScene extends Phaser.Scene {
     if (!this.statusText || !this.monsterText) return;
     this.registry.set("playerCharacter", this.character);
     this.registry.set("questJournal", this.questJournal);
-    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, {zone:"forest",tile:{...this.playerTile}});
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     const partyStatuses=getPartyMemberStatuses(this.aiWorld.agents,this.playerParty);
