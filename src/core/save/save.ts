@@ -36,7 +36,7 @@ function isQuestJournal(value:unknown):value is QuestJournal {
 }
 export function createGameSave(character:Character,quests:QuestJournal,savedAt=Date.now(),aiWorld:AiWorldState=createAiWorld(savedAt)):GameSave {
   return {version:SAVE_VERSION,savedAt,character:{...character,inventory:[...character.inventory],equipment:{...character.equipment}},
-    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])]}))}};
+    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))}};
 }
 export function parseGameSave(serialized:string):GameSave|null {
   try{

@@ -13,6 +13,16 @@ describe("versioned game save", () => {
     expect(loaded?.version).toBe(SAVE_VERSION);
   });
 
+  it("persists AI memories and relationship scores across reloads",()=>{
+    const base=createGameSave(createCharacter(),createQuestJournal(),123);
+    const agent={...base.aiWorld.agents[0],memories:["與波林討論森林"],relationships:{borin:12},lastSocialMinute:510,lastDialogue:"一起巡邏吧。"};
+    const withSocial={...base,aiWorld:{...base.aiWorld,agents:base.aiWorld.agents.map(item=>item.id===agent.id?agent:item)}};
+    const loaded=parseGameSave(JSON.stringify(withSocial));
+    expect(loaded?.aiWorld.agents[0].memories).toEqual(["與波林討論森林"]);
+    expect(loaded?.aiWorld.agents[0].relationships?.borin).toBe(12);
+    expect(loaded?.aiWorld.agents[0].lastDialogue).toBe("一起巡邏吧。");
+  });
+
   it("rejects malformed, incomplete and unsupported future saves", () => {
     expect(parseGameSave("{broken")).toBeNull();
     expect(parseGameSave(JSON.stringify({ version: 99, savedAt: 1 }))).toBeNull();

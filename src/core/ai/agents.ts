@@ -4,6 +4,7 @@ import { isWalkable } from "../world/map";
 import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
+import { resolveSocialInteractions } from "./social";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -18,6 +19,7 @@ export interface Agent {
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
   adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
+  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -48,7 +50,7 @@ function scheduleBias(a:AgentActivity,m:number):number{
  return h>=17&&h<22?34:0;
 }
 export function createAiWorld(now=Date.now()):AiWorldState{
- return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:480,adventureWins:0,adventureLevel:1,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null}))};
+ return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:480,adventureWins:0,adventureLevel:1,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null,memories:[],relationships:{}}))};
 }
 export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
@@ -135,7 +137,7 @@ function applyActivity(agent:Agent,a:AgentActivity,m:number,all:readonly Agent[]
 }
 export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
  const count=clamp(Math.floor(minutes),0,720);
- let next:AiWorldState={...world,agents:world.agents.map(a=>({...a,lastActionAt:a.lastActionAt>=1440?world.worldMinute:a.lastActionAt,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])]}))};
+ let next:AiWorldState={...world,agents:world.agents.map(a=>({...a,lastActionAt:a.lastActionAt>=1440?world.worldMinute:a.lastActionAt,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))};
  for(let i=0;i<count;i++){
   next.worldMinute=(next.worldMinute+1)%1440;
   const current=next.agents;
@@ -147,6 +149,10 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
   });
   next.agents=assignHuntingParties(next.agents);
   next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
+  if(next.worldMinute%15===0){
+   const social=resolveSocialInteractions(next.agents,next.worldMinute);
+   if(social)next.agents=social.agents;
+  }
  }
  return next;
 }
@@ -178,5 +184,9 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.lastHuntSummary===undefined||typeof a.lastHuntSummary==="string")&&
    (a.lastHuntEvents===undefined||Array.isArray(a.lastHuntEvents)&&a.lastHuntEvents.length<=30&&a.lastHuntEvents.every(item=>typeof item==="string"))&&
    (a.lastHuntWon===undefined||typeof a.lastHuntWon==="boolean")&&
-   (a.partyId===undefined||a.partyId===null||typeof a.partyId==="string"));
+   (a.partyId===undefined||a.partyId===null||typeof a.partyId==="string")&&
+   (a.memories===undefined||Array.isArray(a.memories)&&a.memories.length<=12&&a.memories.every(item=>typeof item==="string"))&&
+   (a.relationships===undefined||!!a.relationships&&typeof a.relationships==="object"&&!Array.isArray(a.relationships)&&Object.entries(a.relationships).every(([id,score])=>AI_AGENT_DEFINITIONS.some(d=>d.id===id)&&typeof score==="number"&&Number.isInteger(score)&&score>=-100&&score<=100))&&
+   (a.lastSocialMinute===undefined||Number.isInteger(a.lastSocialMinute)&&a.lastSocialMinute>=0&&a.lastSocialMinute<1440)&&
+   (a.lastDialogue===undefined||typeof a.lastDialogue==="string"));
 }

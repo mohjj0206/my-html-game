@@ -302,7 +302,9 @@ export class ForestScene extends Phaser.Scene {
     const battleLog=latest?.lastHuntEvents?.slice(-3).join("\\n");
     const rewards=latest?`累計 ${latest.adventureXp??0} EXP｜${latest.adventureGold??0} 金幣`:"";
     const loot=latest?.adventureLoot?.length?`\n戰利品：${latest.adventureLoot.slice(-3).join("、")}`:"";
-    this.aiPanel.setText(`森林中的自主冒險者 ${agents.length} 名\n${lines.length ? lines.join("\n") : "目前沒有 AI 冒險者在森林。"}${latest?`\n\n最近戰報：${latest.lastHuntSummary}\n${rewards}${loot}${battleLog?`\n${battleLog}`:""}`:""}`);
+    const latestSocial=this.aiWorld.agents.filter(agent=>agent.lastDialogue).sort((a,b)=>(b.lastSocialMinute??-1)-(a.lastSocialMinute??-1))[0];
+    const socialLine=latestSocial?`\n\n最近交流：${latestSocial.lastDialogue}`:"";
+    this.aiPanel.setText(`森林中的自主冒險者 ${agents.length} 名\n${lines.length ? lines.join("\n") : "目前沒有 AI 冒險者在森林。"}${latest?`\n\n最近戰報：${latest.lastHuntSummary}\n${rewards}${loot}${battleLog?`\n${battleLog}`:""}`:""}${socialLine}`);
   }
 
   private animateAiPartyBattle(agent:Agent):void {

@@ -6,6 +6,7 @@ import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/sav
 import {isForestWalkable} from "../../src/core/world/forest";
 import {isWalkable} from "../../src/core/world/map";
 import {decideMonsterBehavior} from "../../src/core/ai/monsterBrain";
+import {relationshipLabel,resolveSocialInteractions} from "../../src/core/ai/social";
 
 describe("autonomous adventurer simulation",()=>{
  it("creates ten distinct persistent adventurers with class and persona data",()=>{
@@ -71,6 +72,34 @@ describe("autonomous adventurer simulation",()=>{
   expect(decideMonsterBehavior(home,{col:8,row:8},home,1,48,48).behavior).toBe("chase");
   expect(decideMonsterBehavior(home,{col:13,row:8},home,2,48,48).behavior).toBe("attack");
   expect(decideMonsterBehavior(home,{col:16,row:8},home,3,4,48).behavior).toBe("retreat");
+ });
+ it("creates deterministic nearby conversations, memories and reciprocal relationships",()=>{
+  const world=createAiWorld(0);
+  const first={...world.agents.find(agent=>agent.id==="aria")!,activity:"social" as const,tile:{col:10,row:8}};
+  const second={...world.agents.find(agent=>agent.id==="borin")!,activity:"rest" as const,tile:{col:11,row:8}};
+  const result=resolveSocialInteractions([first,second],495);
+  expect(result).not.toBeNull();
+  expect(result?.participants).toEqual(["aria","borin"]);
+  const updatedFirst=result!.agents.find(agent=>agent.id==="aria")!;
+  const updatedSecond=result!.agents.find(agent=>agent.id==="borin")!;
+  expect(updatedFirst.relationships?.borin).toBe(2);
+  expect(updatedSecond.relationships?.aria).toBe(2);
+  expect(updatedFirst.memories?.[0]).toContain("波林");
+  expect(updatedFirst.lastDialogue).toBe(updatedSecond.lastDialogue);
+  expect(resolveSocialInteractions(result!.agents,510)).toBeNull();
+ });
+ it("does not create conversations between distant or different-zone agents",()=>{
+  const world=createAiWorld(0);
+  const first={...world.agents[0],activity:"social" as const,tile:{col:1,row:1}};
+  const second={...world.agents[1],activity:"rest" as const,tile:{col:9,row:9}};
+  expect(resolveSocialInteractions([first,second],495)).toBeNull();
+  expect(resolveSocialInteractions([first,{...second,zone:"forest" as const}],495)).toBeNull();
+ });
+ it("classifies relationship strength",()=>{
+  expect(relationshipLabel(0)).toBe("初識");
+  expect(relationshipLabel(30)).toBe("好友");
+  expect(relationshipLabel(70)).toBe("摯友");
+  expect(relationshipLabel(-30)).toBe("不合");
  });
  it("rejects malformed AI state",()=>{
   const save=createGameSave(createCharacter(),createQuestJournal(),1234);
