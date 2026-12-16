@@ -31,7 +31,7 @@ export class ForestScene extends Phaser.Scene {
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G" | "X" | "V" | "H" | "T", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R" | "E" | "P" | "I" | "B" | "G" | "X" | "V" | "H" | "T" | "M", Phaser.Input.Keyboard.Key>;
   private statusText!: Phaser.GameObjects.Text;
   private monsterText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
@@ -55,6 +55,7 @@ export class ForestScene extends Phaser.Scene {
   private aiActors = new Map<string, Phaser.GameObjects.Container>();
   private nextAiTickAt = 0;
   private playedAiBattles = new Set<string>();
+  private partyWindow: Phaser.GameObjects.Container | null = null;
 
   constructor() { super("ForestScene"); }
 
@@ -92,6 +93,8 @@ export class ForestScene extends Phaser.Scene {
       this.scene.start("BootScene");
       return;
     }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.M)) this.togglePartyWindow();
+    if (this.partyWindow) return;
     if (Phaser.Input.Keyboard.JustDown(this.keys.C)) this.cycleClass();
     if (Phaser.Input.Keyboard.JustDown(this.keys.I)) { this.inventoryOpen = !this.inventoryOpen; this.refreshHud(); }
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.equipFirstItem();
@@ -122,6 +125,7 @@ export class ForestScene extends Phaser.Scene {
       V: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.V),
       H: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.H),
       T: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T),
+      M: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M),
       Q: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q),
       ONE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       C: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C),
@@ -228,7 +232,7 @@ export class ForestScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f1c1a4",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setScrollFactor(0).setDepth(2001);
-    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜B 選隊友｜H 選最傷隊友｜V 個人戰術｜T 全隊戰術｜G 隊友裝備｜X 離隊｜E 裝備｜P 藥水｜I 背包｜C 職業｜R 返回", {
+    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 技能｜B 選隊友｜H 選最傷隊友｜V 個人戰術｜T 全隊戰術｜M 隊伍管理｜G 隊友裝備｜X 離隊｜E 裝備｜P 藥水｜I 背包｜C 職業｜R 返回", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
@@ -520,6 +524,103 @@ export class ForestScene extends Phaser.Scene {
     });
   }
 
+  private togglePartyWindow(): void {
+    if (this.partyWindow) {
+      this.partyWindow.destroy(true);
+      this.partyWindow = null;
+      return;
+    }
+    this.refreshPartyWindow();
+  }
+
+  private refreshPartyWindow(): void {
+    this.partyWindow?.destroy(true);
+    const panel = this.add.container(0, 0).setScrollFactor(0).setDepth(3000);
+    this.partyWindow = panel;
+    const shade = this.add.rectangle(480, 270, 960, 540, 0x07110d, 0.68);
+    const frame = this.add.graphics();
+    frame.fillStyle(0x172a21, 0.98);
+    frame.fillRoundedRect(170, 62, 620, 416, 14);
+    frame.lineStyle(2, 0xc7a96f, 0.9);
+    frame.strokeRoundedRect(170, 62, 620, 416, 14);
+    panel.add([shade, frame]);
+    panel.add(this.add.text(198, 82, "冒險隊伍管理", { fontFamily: "Georgia, serif", fontSize: "22px", color: "#f3d99e" }));
+    panel.add(this.add.text(198, 112, "管理同行成員、戰術姿態與裝備；隊伍最多三人。", { fontSize: "12px", color: "#cbd8c9" }));
+    const makeButton = (x: number, y: number, label: string, callback: () => void, width = 76) => {
+      const button = this.add.text(x, y, label, { fontSize: "11px", color: "#fff1cf", backgroundColor: "#49664d", padding: { x: 8, y: 6 } })
+        .setInteractive({ useHandCursor: true });
+      button.on("pointerdown", callback);
+      button.setData("buttonWidth", width);
+      panel.add(button);
+      return button;
+    };
+    makeButton(718, 80, "關閉 ×", () => this.togglePartyWindow(), 58);
+    const statuses = getPartyMemberStatuses(this.aiWorld.agents, this.playerParty);
+    if (!statuses.length) {
+      panel.add(this.add.text(205, 205, "目前尚無同行隊友。\n在晨曦村與熟識的居民交談，邀請他加入冒險。", {
+        fontSize: "14px", color: "#e5e0cf", lineSpacing: 9
+      }));
+    } else {
+      statuses.forEach((status, index) => {
+        const y = 150 + index * 94;
+        const card = this.add.graphics();
+        card.fillStyle(status.agent.id === this.selectedPartyMemberId ? 0x405a43 : 0x263c31, 0.96);
+        card.fillRoundedRect(194, y, 572, 82, 8);
+        card.lineStyle(1, status.agent.id === this.selectedPartyMemberId ? 0xe6c77f : 0x607565, 0.8);
+        card.strokeRoundedRect(194, y, 572, 82, 8);
+        panel.add(card);
+        const role = ({ warrior: "戰士", mage: "法師", ranger: "遊俠" } as const)[status.agent.classId];
+        const equipment = status.agent.equipment;
+        panel.add(this.add.text(210, y + 9,
+          `${status.agent.name}${status.agent.id === this.selectedPartyMemberId ? " ★" : ""}｜${role} Lv.${status.agent.adventureLevel ?? 1}${status.downed ? "｜昏迷" : ""}`,
+          { fontSize: "13px", color: "#f4e5bd" }));
+        panel.add(this.add.text(210, y + 34,
+          `HP ${status.hp}/${status.maxHp}　MP ${status.mp}/${status.maxMp}　體力 ${status.stamina}　戰術 ${companionTacticLabel(status.tactic)}`,
+          { fontSize: "11px", color: status.downed ? "#e9a69b" : "#d4e4d1" }));
+        panel.add(this.add.text(210, y + 56,
+          `武器：${equipment?.weapon ?? "無"}　護甲：${equipment?.armor ?? "無"}`,
+          { fontSize: "10px", color: "#c2cbbd" }));
+        makeButton(575, y + 10, "選取", () => {
+          this.selectedPartyMemberId = status.agent.id;
+          this.addLog("目前選取隊友：" + status.agent.name + "。");
+          this.refreshHud(); this.refreshPartyWindow();
+        }, 52);
+        makeButton(635, y + 10, "切戰術", () => {
+          const current = this.aiWorld.agents.find(agent => agent.id === status.agent.id);
+          if (!current) return;
+          const updated = cycleCompanionTactic(current);
+          this.aiWorld = { ...this.aiWorld, agents: this.aiWorld.agents.map(agent => agent.id === current.id ? updated : agent) };
+          this.addLog(current.name + " 的戰術改為「" + companionTacticLabel(updated.combatTactic) + "」。");
+          this.refreshHud(); this.refreshPartyWindow();
+        }, 65);
+        makeButton(710, y + 10, "交付裝備", () => {
+          const itemName = this.character.inventory.find(name => ["鐵劍", "木弓", "皮革護甲"].includes(name));
+          if (!itemName) { this.addLog("背包中沒有可交付的裝備。"); return; }
+          const result = equipCompanionItem(status.agent, this.character.inventory, itemName);
+          if (!result.success) { this.addLog(result.message); return; }
+          this.character = { ...this.character, inventory: result.playerInventory };
+          this.aiWorld = { ...this.aiWorld, agents: this.aiWorld.agents.map(agent => agent.id === status.agent.id ? result.agent : agent) };
+          this.addLog(result.message);
+          this.refreshHud(); this.refreshPartyWindow();
+        }, 74);
+        makeButton(710, y + 48, "離開隊伍", () => {
+          const current = this.aiWorld.agents.find(agent => agent.id === status.agent.id);
+          if (!current || !this.playerParty) return;
+          const result = dismissPlayerParty(this.playerParty, current, this.aiWorld.worldMinute);
+          if (!result.accepted) { this.addLog(result.reason); return; }
+          this.playerParty = result.state;
+          this.aiWorld = { ...this.aiWorld, agents: this.aiWorld.agents.map(agent => agent.id === current.id ? { ...result.agent, activity: "social" as const, state: "idle" as const } : agent) };
+          this.selectedPartyMemberId = this.playerParty?.memberIds[0] ?? null;
+          this.addLog(result.reason);
+          this.syncAiActors(); this.refreshHud(); this.refreshPartyWindow();
+        }, 74);
+      });
+    }
+    panel.add(this.add.text(198, 446, "快捷鍵：B 切換隊友｜H 選擇最需要照顧者｜T 全隊戰術｜M 關閉視窗", {
+      fontSize: "11px", color: "#d5c49d"
+    }));
+  }
+
   private cyclePartyMember(): void {
     const members=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
     if(!members.length){this.addLog("目前沒有可管理的隊友。");return;}
@@ -637,7 +738,7 @@ export class ForestScene extends Phaser.Scene {
     const armor = this.character.equipment.armor ?? "無";
     this.inventoryText.setVisible(this.inventoryOpen);
     this.inventoryText.setText(
-      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜H 選最傷隊友｜G 交付裝備｜V 個人戰術｜T 全隊戰術｜X 離隊｜E 自己裝備｜P 使用藥水`
+      `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜H 選最傷隊友｜M 管理隊伍｜G 交付裝備｜V 個人戰術｜T 全隊戰術｜X 離隊｜E 自己裝備｜P 使用藥水`
     );
     this.monsterText.setText(this.monsterState.hp > 0
       ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`
