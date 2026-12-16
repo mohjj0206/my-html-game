@@ -1,0 +1,23 @@
+:root { font-family: Inter, "Noto Sans TC", system-ui, sans-serif; color: #eee8d9; background: #101820; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradient(ellipse at 50% 0%, #20352d 0%, #101820 58%); }
+#app { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+.site-header { display: flex; align-items: center; gap: 14px; padding: 28px 0 22px; border-bottom: 1px solid #ffffff18; }
+.brand-mark { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid #c7aa6d88; color: #e2c98e; font-family: Georgia, serif; font-size: 27px; transform: rotate(45deg); }
+.eyebrow { margin: 0 0 5px; color: #c7aa6d; font: 10px/1.4 monospace; letter-spacing: 2px; }
+.site-header h1 { margin: 0; font-family: Georgia, "Noto Serif TC", serif; font-size: 23px; font-weight: 500; letter-spacing: 3px; }
+.status { margin-left: auto; color: #a9b9ac; font-size: 12px; }
+.status i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #8cbd8c; box-shadow: 0 0 10px #8cbd8c; }
+main { padding: 52px 0 34px; }
+.intro { max-width: 720px; margin: 0 auto 30px; text-align: center; }
+.intro h2 { margin: 10px 0; font-family: Georgia, "Noto Serif TC", serif; font-size: clamp(25px, 4vw, 38px); font-weight: 500; letter-spacing: 2px; }
+.intro > p:last-child { color: #aab8ae; font-size: 14px; line-height: 1.8; }
+.game-shell { overflow: hidden; border: 1px solid #b99b624d; border-radius: 9px; background: #111d19; box-shadow: 0 24px 80px #0008; }
+.game-topbar, .game-footer { display: flex; justify-content: space-between; gap: 12px; padding: 13px 17px; color: #c9c4b4; font-size: 12px; }
+.game-topbar { border-bottom: 1px solid #ffffff12; }
+.game-footer { border-top: 1px solid #ffffff12; color: #82958a; font-size: 11px; }
+.prototype-label { color: #b99b62; font: 10px monospace; letter-spacing: 1px; }
+.game-canvas { width: 100%; min-height: 260px; aspect-ratio: 16 / 9; }
+.game-canvas canvas { display: block; width: 100%; height: 100%; }
+footer { padding: 22px 0 34px; border-top: 1px solid #ffffff18; color: #65766c; text-align: center; font-size: 11px; letter-spacing: 1px; }
+@media (max-width: 600px) { #app { width: min(100% - 24px, 1180px); } .site-header { padding-top: 18px; } .status { font-size: 10px; } main { padding-top: 34px; } .game-topbar, .game-footer { flex-direction: column; } .game-canvas { min-height: 220px; } }
