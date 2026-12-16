@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { createCharacter } from "../../core/character/character";
-import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState } from "../../core/ai/agents";
+import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";\nimport { interactWithAgent, relationshipLabel, type PlayerInteractionChoice } from "../../core/ai/social";
 import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
 import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
@@ -26,7 +26,7 @@ export class BootScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Container;
   private playerTile: TilePoint = { col: 10, row: 8 };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key>;
+  private keys!: Record<"W" | "A" | "S" | "D" | "ONE" | "TWO" | "THREE", Phaser.Input.Keyboard.Key>;
   private interactKey!: Phaser.Input.Keyboard.Key;
   private escapeKey!: Phaser.Input.Keyboard.Key;
   private forestKey!: Phaser.Input.Keyboard.Key;
@@ -39,7 +39,7 @@ export class BootScene extends Phaser.Scene {
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
-  private dialogueOpen = false;
+  private dialogueOpen = false;\n  private dialogueAgentId: string | null = null;
   private nextPlayerMoveAt = 0;
   private readonly moveInterval = 145;
   private readonly residentMoveInterval = 2400;
@@ -334,6 +334,33 @@ export class BootScene extends Phaser.Scene {
     }
     this.dialoguePanel.setVisible(true);
     this.dialogueOpen = true;
+  }
+
+  private interactWithNearestAiAgent(): void {
+    const agent=this.nearestAiAgent();
+    if(!agent)return;
+    this.dialogueAgentId=agent.id;
+    const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
+    const score=agent.relationships?.player??0;
+    nameLabel.setText(`${agent.name} · ${agent.persona} · ${relationshipLabel(score)}`);
+    this.dialogueText.setText(`${agent.name}：「${agent.persona}。很高興見到你，冒險者。」\n\n1 詢問近況　2 提供協助　3 給予稱讚\n選擇會影響彼此關係與我的記憶。\nE / ESC 暫時離開`);
+    this.dialoguePanel.setVisible(true);
+    this.dialogueOpen=true;
+  }
+
+  private chooseAgentDialogue(choice:PlayerInteractionChoice):void {
+    if(!this.dialogueAgentId)return;
+    const agent=this.aiWorld.agents.find(item=>item.id===this.dialogueAgentId);
+    if(!agent)return;
+    const result=interactWithAgent(agent,choice,this.aiWorld.worldMinute);
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?result.agent:item)};
+    this.registry.set("aiWorld",this.aiWorld);
+    const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
+    nameLabel.setText(`${agent.name} · ${relationshipLabel(result.relationship)}`);
+    this.dialogueText.setText(`${result.response}\n\n${result.accepted?"彼此關係："+relationshipLabel(result.relationship)+"（"+(result.relationship>=0?"+":"")+(result.relationship-(agent.relationships?.player??0))+"）": "你們剛談過，對方希望稍後再聊。"}\n\nE / ESC 關閉`);
+    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld);
+    this.dialogueAgentId=null;
+    this.refreshAiPanel();
   }
 
   private closeDialogue(): void {

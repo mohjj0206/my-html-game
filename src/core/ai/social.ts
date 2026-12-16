@@ -33,3 +33,24 @@ export function resolveSocialInteractions(agents:readonly Agent[],minute:number)
 export function relationshipLabel(score:number):string {
  if(score>=60)return "摯友";if(score>=25)return "好友";if(score>=5)return "熟識";if(score<=-25)return "不合";if(score<0)return "疏遠";return "初識";
 }
+
+export type PlayerInteractionChoice = "ask" | "help" | "praise" | "insult";
+export interface PlayerInteractionResult { agent:Agent; response:string; relationship:number; accepted:boolean; }
+const playerResponses:Record<PlayerInteractionChoice,(agent:Agent)=>string>={
+ ask:agent=>agent.classId==="mage"?"我最近正在研究森林裡的古老符文，也許下次能告訴你更多。":"最近森林的動靜不少，我會把值得注意的事告訴你。",
+ help:agent=>agent.classId==="warrior"?"有你的支援，我守護村莊時更安心了。":"謝謝你願意幫忙，我會記得這份情誼。",
+ praise:agent=>agent.classId==="ranger"?"謝謝你的肯定，我會繼續做好巡察。":"聽到你的肯定，今天的辛苦都值得了。",
+ insult:agent=>"如果你不願意尊重我，那我們暫時沒有什麼好談的。"
+};
+/** Applies one meaningful player choice to an AI resident; the world state remains authoritative. */
+export function interactWithAgent(agent:Agent,choice:PlayerInteractionChoice,minute:number):PlayerInteractionResult {
+ const elapsed=(minute-(agent.lastPlayerInteractionMinute??-10000)+1440)%1440;
+ if(elapsed<10)return {agent,response:agent.name+"：「我們剛談過，讓我先忙完手邊的事吧。」",relationship:agent.relationships?.player??0,accepted:false};
+ const delta:Record<PlayerInteractionChoice,number>={ask:1,help:5,praise:3,insult:-8};
+ const relationship=Math.max(-100,Math.min(100,(agent.relationships?.player??0)+delta[choice]));
+ const morale=Math.max(0,Math.min(100,agent.morale+(choice==="insult"?-5:choice==="help"?3:1)));
+ const response=agent.name+"：「"+playerResponses[choice](agent)+"」";
+ const memory="第"+minute+"分鐘，你選擇"+({ask:"詢問近況",help:"提供協助",praise:"給予稱讚",insult:"出言不遜"} as const)[choice]+"；關係"+(delta[choice]>=0?"+":"")+delta[choice]+"。";
+ const updated:Agent={...agent,morale,relationships:{...(agent.relationships??{}),player:relationship},memories:[...(agent.memories??[]),memory].slice(-12),lastPlayerInteractionMinute:minute,lastDialogue:response};
+ return {agent:updated,response,relationship,accepted:true};
+}

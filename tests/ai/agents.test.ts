@@ -6,7 +6,7 @@ import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/sav
 import {isForestWalkable} from "../../src/core/world/forest";
 import {isWalkable} from "../../src/core/world/map";
 import {decideMonsterBehavior} from "../../src/core/ai/monsterBrain";
-import {relationshipLabel,resolveSocialInteractions} from "../../src/core/ai/social";
+import {interactWithAgent,relationshipLabel,resolveSocialInteractions} from "../../src/core/ai/social";
 
 describe("autonomous adventurer simulation",()=>{
  it("creates ten distinct persistent adventurers with class and persona data",()=>{
@@ -94,6 +94,27 @@ describe("autonomous adventurer simulation",()=>{
   const second={...world.agents[1],activity:"rest" as const,tile:{col:9,row:9}};
   expect(resolveSocialInteractions([first,second],495)).toBeNull();
   expect(resolveSocialInteractions([first,{...second,zone:"forest" as const}],495)).toBeNull();
+ });
+ it("lets the player shape an AI relationship through meaningful dialogue choices",()=>{
+  const agent=createAiWorld(0).agents[0];
+  const asked=interactWithAgent(agent,"ask",500);
+  expect(asked.accepted).toBe(true);
+  expect(asked.relationship).toBe(1);
+  expect(asked.agent.memories?.at(-1)).toContain("詢問近況");
+  const helped=interactWithAgent(asked.agent,"help",511);
+  expect(helped.relationship).toBe(6);
+  expect(helped.agent.morale).toBeGreaterThan(agent.morale);
+  const insulted=interactWithAgent(helped.agent,"insult",522);
+  expect(insulted.relationship).toBe(-2);
+  expect(insulted.agent.morale).toBeLessThan(helped.agent.morale);
+ });
+ it("prevents repeated player interaction from farming relationship points",()=>{
+  const agent=createAiWorld(0).agents[0];
+  const first=interactWithAgent(agent,"help",500);
+  const blocked=interactWithAgent(first.agent,"help",505);
+  expect(blocked.accepted).toBe(false);
+  expect(blocked.relationship).toBe(5);
+  expect(blocked.agent).toBe(first.agent);
  });
  it("classifies relationship strength",()=>{
   expect(relationshipLabel(0)).toBe("初識");
