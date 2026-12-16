@@ -5,6 +5,7 @@ import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
+import { recoverCompanionResources } from "./companionCombat";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -19,7 +20,7 @@ export interface Agent {
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
   adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
-  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number; lastPlayerInviteMinute?:number;
+  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number; lastPlayerInviteMinute?:number; companionHp?:number; companionMp?:number; lastCompanionActionMinute?:number;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -150,6 +151,7 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
   next.agents=assignHuntingParties(next.agents);
   next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
   if(next.worldMinute%15===0){
+   next.agents=next.agents.map(agent=>agent.companionHp!==undefined||agent.companionMp!==undefined?recoverCompanionResources(agent):agent);
    const supported=resolveAiSupportRequests(next.agents,next.worldMinute);
    if(supported)next.agents=supported;
   }
@@ -195,5 +197,8 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.lastDialogue===undefined||typeof a.lastDialogue==="string")&&
    (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440)&&
    (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440)&&
-   (a.lastPlayerInviteMinute===undefined||Number.isInteger(a.lastPlayerInviteMinute)&&a.lastPlayerInviteMinute>=0&&a.lastPlayerInviteMinute<1440));
+   (a.lastPlayerInviteMinute===undefined||Number.isInteger(a.lastPlayerInviteMinute)&&a.lastPlayerInviteMinute>=0&&a.lastPlayerInviteMinute<1440)&&
+   (a.companionHp===undefined||Number.isFinite(a.companionHp)&&a.companionHp>=0&&a.companionHp<=(a.classId==="warrior"?120:a.classId==="mage"?76:92))&&
+   (a.companionMp===undefined||Number.isFinite(a.companionMp)&&a.companionMp>=0&&a.companionMp<=(a.classId==="mage"?90:a.classId==="ranger"?55:30))&&
+   (a.lastCompanionActionMinute===undefined||Number.isInteger(a.lastCompanionActionMinute)&&a.lastCompanionActionMinute>=0&&a.lastCompanionActionMinute<1440));
 }
