@@ -49,6 +49,18 @@ describe("class-role player companions",()=>{
     const healthy=initializeCompanionResources({...base,classId:"warrior"});
     expect(resolveCompanionGuard(healthy,player,20,{col:1,row:1},playerTile).prevented).toBe(0);
   });
+  it("applies the full hit to the player when a non-warrior companion cannot intercept",()=>{
+    const ranger=initializeCompanionResources({...base,classId:"ranger"});
+    const result=resolveCompanionGuard(ranger,{...player,hp:90},20,near,playerTile);
+    expect(result.prevented).toBe(0);
+    expect(result.player.hp).toBe(70);
+  });
+  it("does not act when a companion is exhausted or a mage has no mana",()=>{
+    const exhausted=initializeCompanionResources({...base,classId:"ranger",stamina:0});
+    expect(resolveCompanionOffense(exhausted,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
+    const emptyMage={...initializeCompanionResources({...base,classId:"mage"}),companionMp:0};
+    expect(resolveCompanionOffense(emptyMage,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
+  });
   it("recovers companion HP and MP during world rest ticks",()=>{
     const recovering=recoverCompanionResources({...initializeCompanionResources({...base,classId:"mage"}),companionHp:20,companionMp:10});
     expect(recovering.companionHp).toBe(22);
