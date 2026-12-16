@@ -34,8 +34,9 @@ export function resolveCompanionOffense(source:Agent,player:Character,monster:Mo
   }
   if(agent.classId==="mage"&&agent.companionMp!<12)return none(agent.name+"的魔力不足，暫時無法施法。");
   const usesSkill=skillReady(minute,agent.lastCompanionSkillMinute)&&agent.stamina>=(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2)&&(agent.classId!=="mage"||agent.companionMp!>=12);
-  const raw=(agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2)+companionEquipmentBonuses(agent).attack;
-  const damage=Math.max(1,Math.floor(raw*(usesSkill?(agent.classId==="warrior"?1.65:agent.classId==="ranger"?1.75:1.4):1)-defense*(agent.classId==="mage"?0.7:1)));
+  const raw=agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2;
+  const equipmentAttack=companionEquipmentBonuses(agent).attack;
+  const damage=Math.max(1,Math.floor(raw*(usesSkill?(agent.classId==="warrior"?1.65:agent.classId==="ranger"?1.75:1.4):1)+equipmentAttack-defense*(agent.classId==="mage"?0.7:1)));
   const mpCost=agent.classId==="mage"?12:0;
   const staminaCost=usesSkill?(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2):(agent.classId==="warrior"?3:2);
   const nextMonster={...monster,hp:Math.max(0,monster.hp-damage)};

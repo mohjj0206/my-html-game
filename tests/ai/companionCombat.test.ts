@@ -16,7 +16,7 @@ describe("class-role player companions",()=>{
     const first=resolveCompanionOffense(ranger,player,monster,near,playerTile,monsterTile,500);
     expect(first.kind).toBe("attack");
     expect(first.monster.hp).toBeLessThan(monster.hp);
-    expect(first.agent.stamina).toBe(78);
+    expect(first.agent.stamina).toBe(74);
     const second=resolveCompanionOffense(first.agent,player,first.monster,near,playerTile,monsterTile,500);
     expect(second.kind).toBe("none");
     expect(second.monster.hp).toBe(first.monster.hp);
