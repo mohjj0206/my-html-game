@@ -82,6 +82,7 @@ export class ForestScene extends Phaser.Scene {
     this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
+      this.movePartyMemberToZone("village");
       saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
       this.scene.start("BootScene");
       return;
@@ -245,7 +246,9 @@ export class ForestScene extends Phaser.Scene {
     if (time < this.nextAiTickAt) return;
     this.nextAiTickAt = time + 5000;
     const previous = this.aiWorld;
+    const before=this.aiWorld;
     this.aiWorld = stepAiWorld(this.aiWorld, 1);
+    if(this.playerParty){const companion=before.agents.find(agent=>agent.id===this.playerParty?.memberId);if(companion)this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?{...agent,zone:"forest" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent)};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.character, this.questJournal, this.aiWorld);
@@ -356,6 +359,31 @@ export class ForestScene extends Phaser.Scene {
       this.tweens.add({targets:result,y:result.y-18,alpha:0,duration:700,onComplete:()=>result.destroy()});
       this.time.delayedCall(900,()=>target.destroy());
     });
+  }
+
+
+  private movePartyMemberToZone(zone:"village"|"forest"):void{
+    if(!this.playerParty)return;
+    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId);
+    if(!agent)return;
+    const tile=zone==="forest"?{col:9,row:8}:{col:9,row:8};
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,zone,tile,activity:"social" as const,state:"idle" as const}:item)};
+    this.registry.set("aiWorld",this.aiWorld);
+  }
+
+  private updatePartyFollow():void{
+    if(!this.playerParty)return;
+    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId&&item.zone==="forest");
+    if(!agent)return;
+    const occupied=[...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="forest").map(item=>keyOf(item.tile)),keyOf(this.playerTile),keyOf(this.monsterTile)];
+    const target=findPlayerCompanionFollowTile({zone:"forest",tile:this.playerTile},occupied.map(key=>{const [col,row]=key.split(",").map(Number);return {col,row};}));
+    if(!target)return;
+    const blocked=new Set(occupied);
+    const path=findPath(agent.tile,target,isForestWalkable,blocked);
+    if(!path.length)return;
+    const next=path[0];
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,tile:next}:item)};
+    this.syncAiActors();
   }
 
   private movePlayer(direction: MoveDirection, time: number): void {
