@@ -17,6 +17,7 @@ import { getPartyMemberStatuses, nextPartyCombatTactic, selectMostInjuredPartyMe
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
+import { chooseForestEncounterSpawn, forestMonsterForWave, scaleMonsterForWave } from "../../core/world/encounters";
 import { getWorldAtmosphere } from "../../core/world/atmosphere";
 import { getWorldWeather } from "../../core/world/weather";
 import { tileToScreen, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WORLD_ORIGIN_X, WORLD_ORIGIN_Y, type TilePoint } from "../../core/world/map";
@@ -51,7 +52,7 @@ export class ForestScene extends Phaser.Scene {
   private readonly attackCooldown = 520;
   private wave = 1;
   private monsterTurnCount = 0;
-  private readonly monsterHome: TilePoint = { ...FOREST_SLIME_START };
+  private monsterHome: TilePoint = { ...FOREST_SLIME_START };
   private aiWorld!: AiWorldState;
   private playerParty: PlayerPartyState | null = null;
   private selectedPartyMemberId: string | null = null;
@@ -208,8 +209,13 @@ export class ForestScene extends Phaser.Scene {
   }
 
   private spawnMonster(): void {
-    this.monsterState = createMonster(this.monsterId);
+    this.monsterId = forestMonsterForWave(this.wave);
+    const occupied = this.aiWorld.agents
+      .filter(agent => agent.zone === "forest" && (agent.companionHp ?? 1) > 0)
+      .map(agent => agent.tile);
+    this.monsterHome = chooseForestEncounterSpawn(this.playerTile, occupied);
     this.monsterTile = { ...this.monsterHome };
+    this.monsterState = scaleMonsterForWave(createMonster(this.monsterId), this.wave);
     this.monsterTurnCount = 0;
     const point = tileToScreen(this.monsterTile);
     this.monster = this.add.container(point.x, point.y - 3);
@@ -603,7 +609,6 @@ export class ForestScene extends Phaser.Scene {
     if (loot.item) this.addLog(`拾取物品：${loot.item}。`);
     if (reward.levelsGained > 0) this.addLog(`升級！目前等級 Lv.${this.character.level}，生命與魔力已恢復。`);
     this.monster.destroy();
-    this.monsterId = this.monsterId === "slime" ? "wolf" : "slime";
     this.wave += 1;
     this.time.delayedCall(700, () => {
       this.spawnMonster();
