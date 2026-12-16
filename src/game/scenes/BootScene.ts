@@ -1,61 +1,100 @@
 import Phaser from "phaser";
+import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
+import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
+import { findPath } from "../../core/world/pathfinding";
 import {
   isWalkable, tileKindAt, tileToScreen, TILE_HALF_HEIGHT,
-  TILE_HALF_WIDTH, VILLAGE_MAP, WORLD_ORIGIN_X, WORLD_ORIGIN_Y
+  TILE_HALF_WIDTH, VILLAGE_MAP, WORLD_ORIGIN_X, WORLD_ORIGIN_Y,
+  type TilePoint
 } from "../../core/world/map";
 
-type Direction = "up" | "right" | "down" | "left";
-const DIRECTIONS: Record<Direction, { col: number; row: number }> = {
-  up: { col: -1, row: -1 },
-  right: { col: 1, row: -1 },
-  down: { col: 1, row: 1 },
-  left: { col: -1, row: 1 }
-};
+interface ResidentActor {
+  definition: ResidentDefinition;
+  tile: TilePoint;
+  routeIndex: number;
+  nextMoveAt: number;
+  sprite: Phaser.GameObjects.Container;
+}
+
+const keyOf = (point: TilePoint): string => `${point.col},${point.row}`;
 
 export class BootScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Container;
-  private playerTile = { col: 10, row: 8 };
+  private playerTile: TilePoint = { col: 10, row: 8 };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key>;
-  private nextMoveAt = 0;
+  private interactKey!: Phaser.Input.Keyboard.Key;
+  private escapeKey!: Phaser.Input.Keyboard.Key;
+  private residents: ResidentActor[] = [];
+  private dialoguePanel!: Phaser.GameObjects.Container;
+  private dialogueText!: Phaser.GameObjects.Text;
+  private promptText!: Phaser.GameObjects.Text;
+  private dialogueOpen = false;
+  private nextPlayerMoveAt = 0;
   private readonly moveInterval = 145;
+  private readonly residentMoveInterval = 2400;
 
   constructor() { super("BootScene"); }
 
   create(): void {
     this.cameras.main.setBackgroundColor("#182820");
     this.drawWorld();
-    this.drawResidents();
+    this.createResidents();
     this.createPlayer();
     this.createHud();
-    if (this.input.keyboard) {
-      this.cursors = this.input.keyboard.createCursorKeys();
-      this.keys = {
-        W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-        A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-        S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-        D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
-      };
-    }
+    this.createDialoguePanel();
+    this.configureInput();
+    this.cameras.main.setBounds(0, 0, 960, 540);
+    this.cameras.main.setZoom(1.16);
+    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
   }
 
   update(time: number): void {
-    if (!this.cursors || !this.keys || time < this.nextMoveAt) return;
-    let direction: Direction | null = null;
-    if (this.cursors.up.isDown || this.keys.W.isDown) direction = "up";
-    else if (this.cursors.right.isDown || this.keys.D.isDown) direction = "right";
-    else if (this.cursors.down.isDown || this.keys.S.isDown) direction = "down";
-    else if (this.cursors.left.isDown || this.keys.A.isDown) direction = "left";
-    if (direction) this.movePlayer(direction, time);
+    if (!this.cursors || !this.keys) return;
+    if (this.dialogueOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+        this.closeDialogue();
+      }
+      return;
+    }
+
+    this.updatePrompt();
+    if (Phaser.Input.Keyboard.JustDown(this.interactKey)) this.interactWithNearestResident();
+    if (time >= this.nextPlayerMoveAt) {
+      const direction = this.readDirection();
+      if (direction) this.movePlayer(direction, time);
+    }
+    this.updateResidents(time);
+  }
+
+  private configureInput(): void {
+    if (!this.input.keyboard) return;
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.keys = {
+      W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
+    };
+    this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+    this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+  }
+
+  private readDirection(): MoveDirection | null {
+    if (this.cursors.up.isDown || this.keys.W.isDown) return "up";
+    if (this.cursors.right.isDown || this.keys.D.isDown) return "right";
+    if (this.cursors.down.isDown || this.keys.S.isDown) return "down";
+    if (this.cursors.left.isDown || this.keys.A.isDown) return "left";
+    return null;
   }
 
   private drawWorld(): void {
-    const graphics = this.add.graphics();
-    const tiles: Array<{ col: number; row: number; depth: number }> = [];
+    const graphics = this.add.graphics().setDepth(-100);
+    const tiles: TilePoint[] = [];
     VILLAGE_MAP.forEach((line, row) => {
-      for (let col = 0; col < line.length; col += 1) tiles.push({ col, row, depth: col + row });
+      for (let col = 0; col < line.length; col += 1) tiles.push({ col, row });
     });
-    tiles.sort((a, b) => a.depth - b.depth || a.col - b.col);
+    tiles.sort((a, b) => a.col + a.row - (b.col + b.row) || a.col - b.col);
 
     for (const tile of tiles) {
       const center = tileToScreen(tile);
@@ -71,7 +110,9 @@ export class BootScene extends Phaser.Scene {
       graphics.closePath();
       graphics.fillPath();
       graphics.strokePath();
-      if (kind === "tree" && tile.col > 0 && tile.row > 0) this.addTree(center.x, center.y - 7).setDepth(center.y + 4);
+      if (kind === "tree" && tile.col > 0 && tile.row > 0) {
+        this.addTree(center.x, center.y - 7).setDepth(center.y + 4);
+      }
     }
 
     const well = tileToScreen({ col: 10, row: 7 });
@@ -94,24 +135,20 @@ export class BootScene extends Phaser.Scene {
     return tree;
   }
 
-  private drawResidents(): void {
-    const residents = [
-      { col: 7, row: 8, name: "莉亞", color: 0xb9a0d4 },
-      { col: 13, row: 9, name: "托恩", color: 0xc69a68 },
-      { col: 8, row: 12, name: "米洛", color: 0x83a9b5 }
-    ];
-    for (const resident of residents) {
-      const point = tileToScreen(resident);
-      const npc = this.add.container(point.x, point.y - 3);
-      npc.add(this.add.ellipse(0, 10, 17, 7, 0x14231b, 0.45));
-      npc.add(this.add.circle(0, 0, 7, resident.color).setStrokeStyle(2, 0x26382d));
-      npc.add(this.add.circle(0, -8, 4, 0xe7c9a2));
-      npc.add(this.add.text(0, -23, resident.name, {
+  private createResidents(): void {
+    this.residents = VILLAGE_RESIDENTS.map(definition => {
+      const point = tileToScreen(definition.start);
+      const sprite = this.add.container(point.x, point.y - 3);
+      sprite.add(this.add.ellipse(0, 10, 17, 7, 0x14231b, 0.45));
+      sprite.add(this.add.circle(0, 0, 7, definition.color).setStrokeStyle(2, 0x26382d));
+      sprite.add(this.add.circle(0, -8, 4, 0xe7c9a2));
+      sprite.add(this.add.text(0, -23, definition.name, {
         fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f1e7d0",
         stroke: "#1a2b20", strokeThickness: 3
       }).setOrigin(0.5));
-      npc.setDepth(point.y + 20);
-    }
+      sprite.setDepth(point.y + 20);
+      return { definition, tile: { ...definition.start }, routeIndex: 0, nextMoveAt: 0, sprite };
+    });
   }
 
   private createPlayer(): void {
@@ -130,32 +167,113 @@ export class BootScene extends Phaser.Scene {
 
   private createHud(): void {
     const panel = this.add.graphics().setScrollFactor(0).setDepth(2000);
-    panel.fillStyle(0x14231d, 0.88);
-    panel.fillRoundedRect(14, 14, 216, 66, 8);
+    panel.fillStyle(0x14231d, 0.9);
+    panel.fillRoundedRect(14, 14, 250, 76, 8);
     panel.lineStyle(1, 0xc5a66c, 0.55);
-    panel.strokeRoundedRect(14, 14, 216, 66, 8);
-    this.add.text(27, 24, "晨曦村 · 安全區域", {
+    panel.strokeRoundedRect(14, 14, 250, 76, 8);
+    this.add.text(27, 23, "晨曦村 · 安全區域", {
       fontFamily: "Georgia, serif", fontSize: "14px", color: "#ead7aa"
     }).setScrollFactor(0).setDepth(2001);
-    this.add.text(27, 48, "WASD / 方向鍵　移動", {
-      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#b8c7b8"
+    this.add.text(27, 47, "Lv.1 冒險者　HP 100 / 100", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#c4d1c4"
     }).setScrollFactor(0).setDepth(2001);
-    this.add.text(16, 516, "M2 ALPHA · 等角地圖 / 格線碰撞 / 本機操作", {
-      fontFamily: "monospace", fontSize: "10px", color: "#c7b88f",
-      backgroundColor: "#14231dcc", padding: { x: 8, y: 5 }
+    this.add.text(27, 66, "WASD / 方向鍵移動　E 交談", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
+    }).setScrollFactor(0).setDepth(2001);
+
+    this.promptText = this.add.text(16, 520, "村民正在過著自己的日常……", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
+      backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
   }
 
-  private movePlayer(direction: Direction, time: number): void {
-    const delta = DIRECTIONS[direction];
-    const target = { col: this.playerTile.col + delta.col, row: this.playerTile.row + delta.row };
-    this.nextMoveAt = time + this.moveInterval;
-    if (!isWalkable(target.col, target.row)) return;
+  private createDialoguePanel(): void {
+    this.dialoguePanel = this.add.container(18, 365).setScrollFactor(0).setDepth(3000).setVisible(false);
+    const background = this.add.graphics();
+    background.fillStyle(0x111d19, 0.96);
+    background.fillRoundedRect(0, 0, 460, 145, 10);
+    background.lineStyle(1, 0xc7aa6d, 0.85);
+    background.strokeRoundedRect(0, 0, 460, 145, 10);
+    const hint = this.add.text(438, 12, "E / ESC 關閉", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
+    }).setOrigin(1, 0);
+    const name = this.add.text(18, 14, "", {
+      fontFamily: "Georgia, serif", fontSize: "17px", color: "#e6ca91"
+    });
+    this.dialogueText = this.add.text(18, 48, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "13px", color: "#e4e7dc",
+      lineSpacing: 7, wordWrap: { width: 420 }
+    });
+    this.dialoguePanel.add([background, name, this.dialogueText, hint]);
+    this.dialoguePanel.setData("nameLabel", name);
+  }
+
+  private nearestResident(): ResidentActor | null {
+    const nearby = this.residents
+      .map(resident => ({
+        resident,
+        distance: Math.abs(resident.tile.col - this.playerTile.col) + Math.abs(resident.tile.row - this.playerTile.row)
+      }))
+      .filter(item => item.distance <= 4)
+      .sort((a, b) => a.distance - b.distance);
+    return nearby[0]?.resident ?? null;
+  }
+
+  private updatePrompt(): void {
+    const resident = this.nearestResident();
+    this.promptText.setText(resident
+      ? `按 E 與 ${resident.definition.name}（${resident.definition.role}）交談`
+      : "村民正在過著自己的日常……");
+  }
+
+  private interactWithNearestResident(): void {
+    const resident = this.nearestResident();
+    if (!resident) return;
+    const nameLabel = this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
+    nameLabel.setText(`${resident.definition.name} · ${resident.definition.role}`);
+    this.dialogueText.setText(resident.definition.greeting);
+    this.dialoguePanel.setVisible(true);
+    this.dialogueOpen = true;
+  }
+
+  private closeDialogue(): void {
+    this.dialoguePanel.setVisible(false);
+    this.dialogueOpen = false;
+  }
+
+  private movePlayer(direction: MoveDirection, time: number): void {
+    this.nextPlayerMoveAt = time + this.moveInterval;
+    const target = nextPlayerTile(this.playerTile, direction, isWalkable);
+    if (!target) return;
+    if (this.residents.some(resident => keyOf(resident.tile) === keyOf(target))) return;
     this.playerTile = target;
     const point = tileToScreen(target);
     this.tweens.add({
       targets: this.player, x: point.x, y: point.y - 4, duration: 115, ease: "Sine.Out",
       onStart: () => this.player.setDepth(point.y + 30)
     });
+  }
+
+  private updateResidents(time: number): void {
+    for (const resident of this.residents) {
+      if (time < resident.nextMoveAt) continue;
+      resident.nextMoveAt = time + this.residentMoveInterval;
+      const route = resident.definition.route;
+      const destination = route[(resident.routeIndex + 1) % route.length];
+      const blocked = new Set<string>([
+        keyOf(this.playerTile),
+        ...this.residents.filter(other => other !== resident).map(other => keyOf(other.tile))
+      ]);
+      const path = findPath(resident.tile, destination, isWalkable, blocked);
+      const next = path[0];
+      if (!next) continue;
+      resident.tile = next;
+      if (keyOf(next) === keyOf(destination)) resident.routeIndex = (resident.routeIndex + 1) % route.length;
+      const point = tileToScreen(next);
+      this.tweens.add({
+        targets: resident.sprite, x: point.x, y: point.y - 3, duration: 430, ease: "Sine.InOut",
+        onStart: () => resident.sprite.setDepth(point.y + 20)
+      });
+    }
   }
 }
