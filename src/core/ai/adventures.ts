@@ -37,7 +37,7 @@ export function resolveAgentHunt(agent: Agent, monsterId: MonsterId, encounterId
     level,
     xp: (agent.adventureXp ?? 0) % (level * 100),
     xpToNext: 100,
-    hp: Math.max(1, Math.floor(base.maxHp * (0.55 + agent.stamina / 220))),
+    hp: Math.max(1, Math.floor(base.maxHp * (0.01 + agent.stamina / 110))),
     mp: Math.floor(base.maxMp * 0.7),
     attack: base.attack + (level - 1) * 2,
     defense: base.defense + Math.floor((level - 1) / 2),
