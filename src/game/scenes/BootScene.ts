@@ -71,7 +71,13 @@ export class BootScene extends Phaser.Scene {
   update(time: number): void {
     if (!this.cursors || !this.keys) return;
     if (this.dialogueOpen) {
-      if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+      if (this.dialogueAgentId) {
+        if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.chooseAgentDialogue("ask");
+        else if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.chooseAgentDialogue("help");
+        else if (Phaser.Input.Keyboard.JustDown(this.keys.THREE)) this.chooseAgentDialogue("praise");
+        else if (Phaser.Input.Keyboard.JustDown(this.keys.FOUR)) this.chooseAgentDialogue("insult");
+        else if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) this.closeDialogue();
+      } else if (Phaser.Input.Keyboard.JustDown(this.escapeKey) || Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.closeDialogue();
       }
       return;
@@ -99,7 +105,11 @@ export class BootScene extends Phaser.Scene {
       W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
       A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
       S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+      ONE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
+      TWO: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
+      THREE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.THREE),
+      FOUR: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR)
     };
     this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
@@ -343,7 +353,7 @@ export class BootScene extends Phaser.Scene {
     const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     const score=agent.relationships?.player??0;
     nameLabel.setText(`${agent.name} · ${agent.persona} · ${relationshipLabel(score)}`);
-    this.dialogueText.setText(`${agent.name}：「${agent.persona}。很高興見到你，冒險者。」\n\n1 詢問近況　2 提供協助　3 給予稱讚\n選擇會影響彼此關係與我的記憶。\nE / ESC 暫時離開`);
+    this.dialogueText.setText(`${agent.name}：「${agent.persona}。很高興見到你，冒險者。」\n\n1 詢問近況　2 提供協助　3 給予稱讚　4 出言不遜\n選擇會影響彼此關係、士氣與記憶。\nE / ESC 暫時離開`);
     this.dialoguePanel.setVisible(true);
     this.dialogueOpen=true;
   }
@@ -366,6 +376,7 @@ export class BootScene extends Phaser.Scene {
   private closeDialogue(): void {
     this.dialoguePanel.setVisible(false);
     this.dialogueOpen = false;
+    this.dialogueAgentId = null;
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
   }
 
