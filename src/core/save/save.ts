@@ -4,8 +4,9 @@ import { createQuestJournal, type QuestJournal } from "../quests/quests";
 import { createAiWorld, isValidAiWorld, type AiWorldState } from "../ai/agents";
 import { isValidPlayerParty, type PlayerPartyState } from "../ai/playerParty";
 import { initializeCompanionResources } from "../ai/companionCombat";
+import type { PlayerPartyState as PartySaveState } from "../ai/playerParty";
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export interface GameSave {
   version: typeof SAVE_VERSION;
   savedAt: number;
@@ -48,9 +49,12 @@ export function parseGameSave(serialized:string):GameSave|null {
       !Number.isFinite(value.savedAt)||!isCharacter(value.character)||!isQuestJournal(value.quests))return null;
     const aiWorld=value.version===1?createAiWorld(value.savedAt):value.aiWorld;
     if(!isValidAiWorld(aiWorld))return null;
-    const playerParty=Number(value.version)>=3?value.playerParty:null;
+    const rawParty=Number(value.version)>=3?value.playerParty:null;
+    const playerParty=rawParty&&typeof rawParty==="object"&&"memberId" in rawParty&&!Array.isArray((rawParty as {memberIds?:unknown}).memberIds)
+      ?{...(rawParty as PartySaveState),memberIds:[(rawParty as PlayerPartyState).memberId]}:rawParty;
     if(playerParty!==null&&!isValidPlayerParty(playerParty,aiWorld))return null;
-    const normalizedWorld=playerParty?{...aiWorld,agents:aiWorld.agents.map(agent=>agent.id===playerParty.memberId?initializeCompanionResources(agent):agent)}:aiWorld;
+    const memberIds=playerParty?.memberIds??[];
+    const normalizedWorld=memberIds.length?{...aiWorld,agents:aiWorld.agents.map(agent=>memberIds.includes(agent.id)?initializeCompanionResources(agent):agent)}:aiWorld;
     return createGameSave(value.character,value.quests,value.savedAt,normalizedWorld,playerParty);
   }catch{return null;}
 }
