@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMonster } from "../../src/core/combat/monsters";
 import { FOREST_START, isForestWalkable } from "../../src/core/world/forest";
 import { findPath } from "../../src/core/world/pathfinding";
-import { chooseForestEncounterSpawn, forestMonsterForWave, scaleMonsterForWave } from "../../src/core/world/encounters";
+import { chooseForestEncounterSpawn, forestMonsterForWave, isEliteForestWave, scaleMonsterForWave } from "../../src/core/world/encounters";
 
 describe("forest encounters", () => {
   it("spawns at a reachable tile away from the player and occupied residents", () => {
@@ -28,7 +28,25 @@ describe("forest encounters", () => {
     ]);
   });
 
-  it("scales later encounters without changing the early game", () => {
+  it("marks every fifth wave as an elite milestone", () => {
+    expect([1, 4, 5, 9, 10].map(isEliteForestWave)).toEqual([false, false, true, false, true]);
+  });
+
+  it("creates a tougher elite with bonus experience and gold", () => {
+    const base = createMonster("slime");
+    const elite = scaleMonsterForWave(base, 5);
+    expect(elite.elite).toBe(true);
+    expect(elite.name).toBe("菁英・森林史萊姆");
+    expect(elite.maxHp).toBe(89);
+    expect(elite.hp).toBe(89);
+    expect(elite.attack).toBe(13);
+    expect(elite.defense).toBe(base.defense + 2);
+    expect(elite.xpReward).toBe(78);
+    expect(elite.goldMin).toBe(8);
+    expect(elite.goldMax).toBe(17);
+  });
+
+  it("keeps regular wave scaling unchanged", () => {
     const base = createMonster("slime");
     expect(scaleMonsterForWave(base, 2)).toEqual(base);
     const later = scaleMonsterForWave(base, 4);
@@ -37,5 +55,6 @@ describe("forest encounters", () => {
     expect(later.attack).toBe(base.attack + 2);
     expect(later.xpReward).toBe(base.xpReward + 8);
     expect(later.goldMax).toBe(base.goldMax + 2);
+    expect(later.elite).toBeUndefined();
   });
 });

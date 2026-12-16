@@ -34,6 +34,13 @@ describe("character progression and rewards", () => {
     expect(rollLoot(slime, () => values[index++]).item).toBe("鐵劍");
   });
 
+  it("guarantees an elite token from elite monster loot", () => {
+    const elite = { ...createMonster("wolf"), elite: true };
+    const values = [0.99, 0.99];
+    let index = 0;
+    expect(rollLoot(elite, () => values[index++]).item).toBe("精英徽記");
+  });
+
   it("rolls bounded deterministic gold and item drops", () => {
     const monster = createMonster("slime");
     const values = [0.99, 0.1];

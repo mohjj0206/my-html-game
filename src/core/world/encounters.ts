@@ -36,19 +36,29 @@ export function forestMonsterForWave(wave: number): MonsterId {
   return Math.max(1, Math.floor(wave)) % 3 === 0 ? "wolf" : "slime";
 }
 
-/** Scale encounter stats in small steps so later waves remain progressively challenging. */
+/** Every fifth wave is an elite encounter with a guaranteed special token reward. */
+export function isEliteForestWave(wave: number): boolean {
+  return Math.max(1, Math.floor(wave)) % 5 === 0;
+}
+
+/** Scale regular waves gradually and make milestone waves visibly tougher. */
 export function scaleMonsterForWave(monster: MonsterState, wave: number): MonsterState {
-  const tier = Math.max(0, Math.floor((Math.max(1, wave) - 1) / 3));
-  if (tier === 0) return { ...monster };
-  const maxHp = Math.round(monster.maxHp * (1 + tier * 0.12));
+  const normalizedWave = Math.max(1, Math.floor(wave));
+  const tier = Math.floor((normalizedWave - 1) / 3);
+  const elite = isEliteForestWave(normalizedWave);
+  if (tier === 0 && !elite) return { ...monster };
+  const maxHp = Math.round(monster.maxHp * (1 + tier * 0.12) * (elite ? 1.65 : 1));
   return {
     ...monster,
+    name: elite ? `菁英・${monster.name}` : monster.name,
     maxHp,
     hp: maxHp,
-    attack: monster.attack + tier * 2,
-    defense: monster.defense + Math.floor(tier / 2),
-    xpReward: monster.xpReward + tier * 8,
-    goldMin: monster.goldMin + tier,
-    goldMax: monster.goldMax + tier * 2
+    attack: monster.attack + tier * 2 + (elite ? Math.max(3, Math.floor(monster.attack * 0.35)) : 0),
+    defense: monster.defense + Math.floor(tier / 2) + (elite ? 2 : 0),
+    xpReward: monster.xpReward + tier * 8 + (elite ? monster.xpReward : 0),
+    goldMin: monster.goldMin + tier + (elite ? 4 : 0),
+    goldMax: monster.goldMax + tier * 2 + (elite ? 8 : 0),
+    color: elite ? 0xe4b85e : monster.color,
+    elite
   };
 }

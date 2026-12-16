@@ -220,6 +220,12 @@ export class ForestScene extends Phaser.Scene {
     const point = tileToScreen(this.monsterTile);
     this.monster = this.add.container(point.x, point.y - 3);
     this.monster.add(this.add.ellipse(0, 10, 23, 8, 0x101b14, 0.5));
+    if (this.monsterState.elite) {
+      const aura = this.add.ellipse(0, 0, 38, 29, 0xe4b85e, 0.12).setStrokeStyle(2, 0xf3d17c, 0.9);
+      this.monster.add(aura);
+      this.tweens.add({ targets: aura, alpha: 0.35, scale: 1.18, duration: 720, yoyo: true, repeat: -1 });
+      this.addLog(`第 ${this.wave} 波：菁英敵人現身！擊敗牠可取得精英徽記。`);
+    }
     if (this.monsterId === "slime") {
       this.monster.add(this.add.ellipse(0, 0, 20, 15, this.monsterState.color).setStrokeStyle(2, 0x34513a));
       this.monster.add(this.add.circle(-5, -2, 2, 0x203323));

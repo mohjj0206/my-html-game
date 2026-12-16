@@ -30,8 +30,10 @@ export function rollLoot(monster: MonsterState, random: () => number = Math.rand
   const span = monster.goldMax - monster.goldMin + 1;
   const gold = monster.goldMin + Math.min(span - 1, Math.floor(Math.max(0, Math.min(0.999999, random())) * span));
   const itemRoll = random();
-  const item = itemRoll < 0.18
-    ? (monster.id === "wolf" ? "野狼毛皮" : "黏液核心")
+  const item = monster.elite
+    ? "精英徽記"
+    : itemRoll < 0.18
+      ? (monster.id === "wolf" ? "野狼毛皮" : "黏液核心")
     : itemRoll < 0.30
       ? "治療藥水"
       : monster.id === "wolf" && itemRoll < 0.42

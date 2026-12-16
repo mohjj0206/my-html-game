@@ -13,7 +13,8 @@ export const ITEMS: Record<string, ItemDefinition> = {
   "治療藥水": { name: "治療藥水", kind: "consumable", hpRestore: 45, mpRestore: 0, description: "恢復 45 點生命" },
   "魔力藥水": { name: "魔力藥水", kind: "consumable", hpRestore: 0, mpRestore: 35, description: "恢復 35 點魔力" },
   "黏液核心": { name: "黏液核心", kind: "material", description: "帶有微弱魔力的素材" },
-  "野狼毛皮": { name: "野狼毛皮", kind: "material", description: "可用於製作皮革裝備的素材" }
+  "野狼毛皮": { name: "野狼毛皮", kind: "material", description: "可用於製作皮革裝備的素材" },
+  "精英徽記": { name: "精英徽記", kind: "material", description: "擊敗森林菁英怪物後取得的特殊憑證" }
 };
 
 export function isEquipmentItem(name: string): boolean {

@@ -14,6 +14,7 @@ export interface MonsterDefinition {
 
 export interface MonsterState extends MonsterDefinition {
   hp: number;
+  elite?: boolean;
 }
 
 export const MONSTERS: Record<MonsterId, MonsterDefinition> = {
