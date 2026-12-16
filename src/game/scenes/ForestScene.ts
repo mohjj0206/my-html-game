@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { changeCharacterClass, CLASS_LABELS, createCharacter, type Character, type CharacterClass } from "../../core/character/character";
-import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../core/combat/combat";
+import { calculateDamage, monsterAttack, playerAttack, skillForClass, skillLabel } from "../../core/combat/combat";
 import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
 import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
@@ -8,6 +8,7 @@ import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type Qu
 import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
+import { findPlayerCompanionFollowTile, type PlayerPartyState } from "../../core/ai/playerParty";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -44,6 +45,7 @@ export class ForestScene extends Phaser.Scene {
   private monsterTurnCount = 0;
   private readonly monsterHome: TilePoint = { ...FOREST_SLIME_START };
   private aiWorld!: AiWorldState;
+  private playerParty: PlayerPartyState | null = null;
   private aiPanel!: Phaser.GameObjects.Text;
   private aiActors = new Map<string, Phaser.GameObjects.Container>();
   private nextAiTickAt = 0;
@@ -57,6 +59,8 @@ export class ForestScene extends Phaser.Scene {
     this.questJournal = (this.registry.get("questJournal") as QuestJournal | undefined) ?? createQuestJournal();
     this.registry.set("questJournal", this.questJournal);
     this.aiWorld = (this.registry.get("aiWorld") as AiWorldState | undefined) ?? createAiWorld();
+    this.playerParty = (this.registry.get("playerParty") as PlayerPartyState | null | undefined) ?? null;
+    if(this.playerParty){this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===this.playerParty?.memberId?{...agent,zone:"forest" as const,tile:{col:9,row:8},activity:"explore" as const,state:"traveling" as const}:agent)};}
     this.registry.set("aiWorld", this.aiWorld);
     this.playerTile = { ...FOREST_START };
     this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
@@ -78,7 +82,7 @@ export class ForestScene extends Phaser.Scene {
     this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
-      saveBrowserGame(this.character, this.questJournal, this.aiWorld);
+      saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty);
       this.scene.start("BootScene");
       return;
     }
@@ -359,6 +363,7 @@ export class ForestScene extends Phaser.Scene {
     const target = nextPlayerTile(this.playerTile, direction, isForestWalkable);
     if (!target || keyOf(target) === keyOf(this.monsterTile)) return;
     this.playerTile = target;
+    this.updatePartyFollow();
     const point = tileToScreen(target);
     this.tweens.add({ targets: this.player, x: point.x, y: point.y - 4, duration: 110, ease: "Sine.Out", onStart: () => this.player.setDepth(point.y + 30) });
   }
@@ -375,6 +380,17 @@ export class ForestScene extends Phaser.Scene {
     this.monsterState = result.monster;
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
+    const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
+    if(companion&&this.monsterState.hp>0&&distance(companion.tile,this.monsterTile)<=2&&distance(companion.tile,this.playerTile)<=3){
+      const ally=createCharacter(companion.classId,companion.name);
+      const allyDamage=calculateDamage(ally.attack+(companion.adventureLevel??1)-1,this.monsterState.defense,companion.classId==="mage"?1.25:1.1);
+      this.monsterState={...this.monsterState,hp:Math.max(0,this.monsterState.hp-allyDamage)};
+      this.addLog(`${companion.name} 協同攻擊，造成 ${allyDamage} 點傷害。`);
+      const member=this.aiWorld.agents.find(agent=>agent.id===companion.id)!;
+      this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===member.id?{...agent,stamina:Math.max(0,agent.stamina-1),memories:[...(agent.memories??[]),`與玩家共同對抗${this.monsterState.name}，協同造成 ${allyDamage} 傷害。`].slice(-12)}:agent)};
+      const label=this.add.text(this.monster.x,this.monster.y-38,"隊友 -"+allyDamage,{fontSize:"11px",color:"#a9efb0",stroke:"#17251d",strokeThickness:3}).setOrigin(0.5).setDepth(2501);
+      this.tweens.add({targets:label,y:label.y-18,alpha:0,duration:450,onComplete:()=>label.destroy()});
+    }
     this.nextAttackAt = time + this.attackCooldown;
     if (result.defeated) this.resolveVictory();
     this.refreshHud();
