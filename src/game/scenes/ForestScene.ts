@@ -7,6 +7,7 @@ import { equipItem, useConsumable } from "../../core/inventory/items";
 import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState } from "../../core/ai/agents";
+import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -40,6 +41,8 @@ export class ForestScene extends Phaser.Scene {
   private readonly moveInterval = 150;
   private readonly attackCooldown = 520;
   private wave = 1;
+  private monsterTurnCount = 0;
+  private readonly monsterHome: TilePoint = { ...FOREST_SLIME_START };
   private aiWorld!: AiWorldState;
   private aiPanel!: Phaser.GameObjects.Text;
   private aiActors = new Map<string, Phaser.GameObjects.Container>();
@@ -168,7 +171,8 @@ export class ForestScene extends Phaser.Scene {
 
   private spawnMonster(): void {
     this.monsterState = createMonster(this.monsterId);
-    this.monsterTile = { ...FOREST_SLIME_START };
+    this.monsterTile = { ...this.monsterHome };
+    this.monsterTurnCount = 0;
     const point = tileToScreen(this.monsterTile);
     this.monster = this.add.container(point.x, point.y - 3);
     this.monster.add(this.add.ellipse(0, 10, 23, 8, 0x101b14, 0.5));
@@ -306,6 +310,7 @@ export class ForestScene extends Phaser.Scene {
     this.character = result.character;
     this.monsterState = result.monster;
     this.addLog(result.message);
+    this.showCombatImpact(this.monster, result.damage);
     this.nextAttackAt = time + this.attackCooldown;
     if (result.defeated) this.resolveVictory();
     this.refreshHud();
@@ -313,10 +318,13 @@ export class ForestScene extends Phaser.Scene {
 
   private monsterTurn(time: number): void {
     this.nextMonsterTurnAt = time + 1450;
-    if (distance(this.playerTile, this.monsterTile) <= 2) {
+    this.monsterTurnCount += 1;
+    const decision = decideMonsterBehavior(this.monsterTile, this.playerTile, this.monsterHome, this.monsterTurnCount, this.monsterState.hp, this.monsterState.maxHp);
+    if (decision.behavior === "attack") {
       const result = monsterAttack(this.character, this.monsterState);
       this.character = result.character;
       this.addLog(result.message);
+      this.showCombatImpact(this.player, result.damage);
       if (this.character.hp <= 0) {
         this.character = { ...this.character, hp: Math.max(1, Math.floor(this.character.maxHp * 0.5)), mp: Math.max(0, Math.floor(this.character.maxMp * 0.5)) };
         this.playerTile = { ...FOREST_START };
@@ -325,7 +333,7 @@ export class ForestScene extends Phaser.Scene {
         this.addLog("你在森林邊緣甦醒，失去意識前的戰鬥已結束。");
       }
     } else {
-      const path = findPath(this.monsterTile, this.playerTile, isForestWalkable);
+      const path = findPath(this.monsterTile, decision.target, isForestWalkable);
       if (path.length > 0) {
         const next = path[0];
         this.monsterTile = { ...next };
@@ -334,6 +342,13 @@ export class ForestScene extends Phaser.Scene {
       }
     }
     this.refreshHud();
+  }
+
+  private showCombatImpact(target:Phaser.GameObjects.Container,damage:number):void {
+    target.setAlpha(0.62); this.time.delayedCall(110,()=>target.setAlpha(1));
+    const label=this.add.text(target.x,target.y-34,"-"+damage,{fontFamily:"Arial, sans-serif",fontSize:"15px",color:"#ffe7a8",stroke:"#2a1c18",strokeThickness:3}).setOrigin(0.5).setDepth(2500);
+    this.tweens.add({targets:label,y:label.y-28,alpha:0,duration:520,onComplete:()=>label.destroy()});
+    this.tweens.add({targets:target,x:target.x+4,duration:45,yoyo:true,repeat:1});
   }
 
   private resolveVictory(): void {

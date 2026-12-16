@@ -5,6 +5,7 @@ import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
 import {isForestWalkable} from "../../src/core/world/forest";
 import {isWalkable} from "../../src/core/world/map";
+import {decideMonsterBehavior} from "../../src/core/ai/monsterBrain";
 
 describe("autonomous adventurer simulation",()=>{
  it("creates ten distinct persistent adventurers with class and persona data",()=>{
@@ -52,6 +53,13 @@ describe("autonomous adventurer simulation",()=>{
   expect(isValidAiWorld(legacy)).toBe(true);
   const next=stepAiWorld(legacy,1);
   expect(next.agents.every(a=>a.lastActionAt<1440)).toBe(true);
+ });
+ it("switches monster behavior between patrol, chase, attack and retreat",()=>{
+  const home={col:12,row:8};
+  expect(decideMonsterBehavior(home,{col:2,row:2},home,0,48,48).behavior).toBe("patrol");
+  expect(decideMonsterBehavior(home,{col:8,row:8},home,1,48,48).behavior).toBe("chase");
+  expect(decideMonsterBehavior(home,{col:13,row:8},home,2,48,48).behavior).toBe("attack");
+  expect(decideMonsterBehavior(home,{col:16,row:8},home,3,4,48).behavior).toBe("retreat");
  });
  it("rejects malformed AI state",()=>{
   const save=createGameSave(createCharacter(),createQuestJournal(),1234);

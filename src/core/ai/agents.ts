@@ -75,7 +75,10 @@ function targetFor(agent:Agent,activity:AgentActivity):{zone:"village"|"forest";
  if(activity==="gather")return {zone:"forest",tile:{col:9+(agent.id.length%3),row:9}};
  if(activity==="explore")return {zone:"forest",tile:{col:8+(agent.id.length%5),row:7+(agent.id.length%5)}};
  const partySeed = agent.partyId ? [...agent.partyId].reduce((sum, char) => sum + char.charCodeAt(0), 0) : agent.completedHunts * 7;
- return {zone:"forest",tile:{col:10+(partySeed%4),row:8+(Math.floor(partySeed/4)%5)}};
+ const leaderCol=10+(partySeed%4), leaderRow=8+(Math.floor(partySeed/4)%5);
+ const members=agent.partyId?agent.partyId.split("-").slice(1).sort():[];
+ const isFollower=members.length===2&&agent.id===members[1];
+ return {zone:"forest",tile:{col:leaderCol+(isFollower?1:0),row:leaderRow}};
 }
 function moveAgent(agent:Agent,activity:AgentActivity,all:readonly Agent[]):Agent{
  const target=targetFor(agent,activity);

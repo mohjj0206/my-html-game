@@ -1,6 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {assignHuntingParties,resolveAgentHunt,resolvePartyHunt,resolveReadyPartyHunts} from "../../src/core/ai/adventures";
 import {createAiWorld,stepAiWorld} from "../../src/core/ai/agents";
+import {simulatePartyCombat} from "../../src/core/ai/tactics";
 
 describe("AI autonomous adventures",()=>{
   it("resolves hunts using the shared combat rules and deterministic loot",()=>{
@@ -46,7 +47,19 @@ describe("AI autonomous adventures",()=>{
     expect(one.every(agent=>agent.completedHunts===1)).toBe(true);
   });
 
-  it("settles a ready party once, then respects both members' hunt cooldown",()=>{
+  it("uses class roles in deterministic party combat and records a battle log",()=>{
+    const world=createAiWorld(0);
+    const warrior={...world.agents.find(a=>a.classId==="warrior")!,stamina:90};
+    const mage={...world.agents.find(a=>a.classId==="mage")!,stamina:90};
+    const one=simulatePartyCombat([warrior,mage],"wolf");
+    const two=simulatePartyCombat([warrior,mage],"wolf");
+    expect(one).toEqual(two);
+    expect(one.events.some(event=>event.includes(warrior.name))).toBe(true);
+    expect(one.events.some(event=>event.includes(mage.name))).toBe(true);
+    expect(one.rounds).toBeGreaterThan(0);
+  });
+
+  it("settles a ready party once, then respects both members hunt cooldown",()=>{
     const world=createAiWorld(0);
     const agents=world.agents.slice(0,2).map((agent,index)=>({...agent,zone:"forest" as const,activity:"hunt" as const,partyId:"party-test",tile:{col:10,row:8+index}}));
     const once=resolveReadyPartyHunts(agents,500);
