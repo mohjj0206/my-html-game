@@ -41,12 +41,11 @@ export class BootScene extends Phaser.Scene {
 
   update(time: number): void {
     if (!this.cursors || !this.keys || time < this.nextMoveAt) return;
-    const keyboard = Phaser.Input.Keyboard;
     let direction: Direction | null = null;
-    if (keyboard.JustDown(this.cursors.up) || keyboard.JustDown(this.keys.W)) direction = "up";
-    else if (keyboard.JustDown(this.cursors.right) || keyboard.JustDown(this.keys.D)) direction = "right";
-    else if (keyboard.JustDown(this.cursors.down) || keyboard.JustDown(this.keys.S)) direction = "down";
-    else if (keyboard.JustDown(this.cursors.left) || keyboard.JustDown(this.keys.A)) direction = "left";
+    if (this.cursors.up.isDown || this.keys.W.isDown) direction = "up";
+    else if (this.cursors.right.isDown || this.keys.D.isDown) direction = "right";
+    else if (this.cursors.down.isDown || this.keys.S.isDown) direction = "down";
+    else if (this.cursors.left.isDown || this.keys.A.isDown) direction = "left";
     if (direction) this.movePlayer(direction, time);
   }
 
