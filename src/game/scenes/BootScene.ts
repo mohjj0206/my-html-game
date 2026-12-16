@@ -288,7 +288,7 @@ export class BootScene extends Phaser.Scene {
       this.questJournal = acceptForestPatrol(this.questJournal);
       this.registry.set("questJournal", this.questJournal);
       const character = this.registry.get("playerCharacter");
-      saveBrowserGame(character, this.questJournal);
+      saveBrowserGame(character, this.questJournal, this.aiWorld);
       this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
     } else {
       this.dialogueText.setText(`${resident.definition.greeting}\n\n${questStatusText(this.questJournal)}`);
@@ -300,7 +300,7 @@ export class BootScene extends Phaser.Scene {
   private closeDialogue(): void {
     this.dialoguePanel.setVisible(false);
     this.dialogueOpen = false;
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
   }
 
   private movePlayer(direction: MoveDirection, time: number): void {
