@@ -26,6 +26,20 @@ describe("versioned game save", () => {
     expect(loaded?.aiWorld.agents[0].lastDialogue).toBe("一起巡邏吧。");
   });
 
+  it("persists a downed companion's exact HP, MP and revival deadline",()=>{
+    const base=createGameSave(createCharacter(),createQuestJournal(),123);
+    const original=base.aiWorld.agents[0];
+    const downed={...original,companionHp:0,companionMp:4,companionDownUntilMinute:615};
+    const world={...base.aiWorld,agents:base.aiWorld.agents.map(agent=>agent.id===original.id?downed:agent)};
+    const party={memberId:original.id,memberIds:[original.id],joinedAt:500,lastInviteAt:500};
+    const save=createGameSave(base.character,base.quests,base.savedAt,world,party);
+    const loaded=parseGameSave(JSON.stringify(save));
+    const restored=loaded?.aiWorld.agents.find(agent=>agent.id===original.id);
+    expect(restored?.companionHp).toBe(0);
+    expect(restored?.companionMp).toBe(4);
+    expect(restored?.companionDownUntilMinute).toBe(615);
+  });
+
   it("migrates version-three single-member party saves to the roster format",()=>{
     const base=createGameSave(createCharacter(),createQuestJournal(),123);
     const agent={...base.aiWorld.agents[0],zone:"village" as const,tile:{col:10,row:8},stamina:80,morale:70,relationships:{player:25}};
