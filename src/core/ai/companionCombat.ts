@@ -23,7 +23,7 @@ export function initializeCompanionResources(agent:Agent):Agent {
 
 export interface CompanionOffenseResult {agent:Agent;player:Character;monster:MonsterState;message:string|null;kind:"attack"|"heal"|"none";amount:number;}
 
-/** Class-specific companion action: warrior melee, ranger shot, mage heal or arcane bolt. */
+/** Class-specific companion action: warrior melee, ranger shot, mage healing/arcane attack, or a no-mana staff strike. */
 export function resolveCompanionOffense(source:Agent,player:Character,monster:MonsterState,companionTile:TilePoint,playerTile:TilePoint,monsterTile:TilePoint,minute:number):CompanionOffenseResult {
   const agent=initializeCompanionResources(source);
   const none=(message:string|null=null):CompanionOffenseResult=>({agent,player,monster,message,kind:"none",amount:0});
@@ -36,21 +36,22 @@ export function resolveCompanionOffense(source:Agent,player:Character,monster:Mo
     if(healed>0)return {agent:{...agent,companionMp:agent.companionMp!-18,stamina:clamp(agent.stamina-1,0,100),lastCompanionActionMinute:minute,lastCompanionSkillMinute:minute,memories:[...(agent.memories??[]),"在戰鬥中施放治療術，替你恢復 "+healed+" HP。"].slice(-12)},
       player:{...player,hp:player.hp+healed},monster,message:agent.name+"施放治療術，恢復你 "+healed+" HP。",kind:"heal",amount:healed};
   }
-  if(agent.classId==="mage"&&agent.companionMp!<12)return none(agent.name+"的魔力不足，暫時無法施法。");
+  const mageOutOfMana=agent.classId==="mage"&&agent.companionMp!<12;
   const usesSkill=skillReady(minute,agent.lastCompanionSkillMinute)&&agent.stamina>=(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2)&&(agent.classId!=="mage"||agent.companionMp!>=12);
-  const raw=agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2;
+  const raw=agent.classId==="mage"?(mageOutOfMana?5+level:10+level*2):agent.classId==="ranger"?9+level*2:11+level*2;
   const equipmentAttack=companionEquipmentBonuses(agent).attack;
   const tactic=agent.combatTactic??"balanced";
   const tacticMultiplier=tactic==="aggressive"?1.15:tactic==="defensive"?0.9:1;
   const damage=Math.max(1,Math.floor((raw*(usesSkill?(agent.classId==="warrior"?1.65:agent.classId==="ranger"?1.75:1.4):1)+equipmentAttack-defense*(agent.classId==="mage"?0.7:1))*tacticMultiplier));
-  const mpCost=agent.classId==="mage"?12:0;
-  const staminaCost=usesSkill?(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2):(agent.classId==="warrior"?3:2);
+  const mpCost=agent.classId==="mage"&&!mageOutOfMana?12:0;
+  const staminaCost=mageOutOfMana?3:usesSkill?(agent.classId==="warrior"?8:agent.classId==="ranger"?6:2):(agent.classId==="warrior"?3:2);
   const nextMonster={...monster,hp:Math.max(0,monster.hp-damage)};
-  const basicVerb=agent.classId==="warrior"?"重斬":agent.classId==="ranger"?"精準射擊":"奧術飛彈";
+  const basicVerb=agent.classId==="warrior"?"重斬":agent.classId==="ranger"?"精準射擊":mageOutOfMana?"法杖敲擊":"奧術飛彈";
   const skillVerb=agent.classId==="warrior"?"旋風斬":agent.classId==="ranger"?"穿透箭":"強化奧術";
   const verb=usesSkill?skillVerb:basicVerb;
+  const resourceNote=mageOutOfMana?"（魔力耗盡，改以法杖近身攻擊）":"";
   return {agent:{...agent,companionMp:agent.companionMp!-mpCost,stamina:clamp(agent.stamina-staminaCost,0,100),lastCompanionActionMinute:minute,...(usesSkill?{lastCompanionSkillMinute:minute}:{}),memories:[...(agent.memories??[]),"與你並肩作戰，施展"+verb+"造成 "+damage+" 傷害。"].slice(-12)},
-    player,monster:nextMonster,message:agent.name+"使用「"+verb+"」，造成 "+damage+" 點傷害。",kind:"attack",amount:damage};
+    player,monster:nextMonster,message:agent.name+"使用「"+verb+"」"+resourceNote+"，造成 "+damage+" 點傷害。",kind:"attack",amount:damage};
 }
 
 export interface CompanionGuardResult {agent:Agent;player:Character;prevented:number;message:string|null;}

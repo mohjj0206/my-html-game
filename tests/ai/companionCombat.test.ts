@@ -91,6 +91,24 @@ describe("class-role player companions",()=>{
     expect(result.kind).toBe("attack");
     expect(result.agent.companionMp).toBe(78);
   });
+  it("lets a mage fall back to a staff strike when MP is below the spell cost",()=>{
+    const mage=initializeCompanionResources({...base,classId:"mage",stamina:80,companionMp:0});
+    const result=resolveCompanionOffense(mage,player,monster,near,playerTile,monsterTile,500);
+    expect(result.kind).toBe("attack");
+    expect(result.message).toContain("法杖敲擊");
+    expect(result.message).toContain("魔力耗盡");
+    expect(result.amount).toBeGreaterThan(0);
+    expect(result.monster.hp).toBeLessThan(monster.hp);
+    expect(result.agent.companionMp).toBe(0);
+    expect(result.agent.stamina).toBe(77);
+  });
+  it("lets a mage use the staff fallback with partial MP without spending the remaining mana",()=>{
+    const mage=initializeCompanionResources({...base,classId:"mage",stamina:80,companionMp:5});
+    const result=resolveCompanionOffense(mage,player,monster,near,playerTile,monsterTile,500);
+    expect(result.kind).toBe("attack");
+    expect(result.message).toContain("法杖敲擊");
+    expect(result.agent.companionMp).toBe(5);
+  });
   it("lets a warrior intercept damage using persistent companion HP",()=>{
     const warrior=initializeCompanionResources({...base,classId:"warrior",stamina:80});
     const result=resolveCompanionGuard(warrior,{...player,hp:90},20,near,playerTile);
@@ -114,11 +132,9 @@ describe("class-role player companions",()=>{
     const defeated={...initializeCompanionResources({...base,classId:"ranger",stamina:80}),companionHp:0};
     expect(resolveCompanionOffense(defeated,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
   });
-  it("does not act when a companion is exhausted or a mage has no mana",()=>{
+  it("does not act when a companion is exhausted or a mage has no mana before fallback rules",()=>{
     const exhausted=initializeCompanionResources({...base,classId:"ranger",stamina:0});
     expect(resolveCompanionOffense(exhausted,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
-    const emptyMage={...initializeCompanionResources({...base,classId:"mage"}),companionMp:0};
-    expect(resolveCompanionOffense(emptyMage,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
   });
   it("prioritizes emergency mage healing, then frontline and ranged actions",()=>{
     const mage={...initializeCompanionResources({...base,id:"mage",classId:"mage"})};
