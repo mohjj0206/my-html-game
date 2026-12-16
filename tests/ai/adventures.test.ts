@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {assignHuntingParties,resolveAgentHunt} from "../../src/core/ai/adventures";
+import {assignHuntingParties,resolveAgentHunt,resolvePartyHunt,resolveReadyPartyHunts} from "../../src/core/ai/adventures";
 import {createAiWorld,stepAiWorld} from "../../src/core/ai/agents";
 
 describe("AI autonomous adventures",()=>{
@@ -31,6 +31,28 @@ describe("AI autonomous adventures",()=>{
     expect(first.map(a=>a.partyId)).toEqual(second.map(a=>a.partyId));
     expect(first.filter(a=>a.partyId!==null).length).toBe(2);
     expect(first.find(a=>a.id==="celeste")?.partyId).toBeNull();
+  });
+
+
+  it("shares one deterministic party encounter and does not duplicate loot",()=>{
+    const world=createAiWorld(0);
+    const first={...world.agents.find(a=>a.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8}};
+    const second={...world.agents.find(a=>a.id==="borin")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:9}};
+    const one=resolvePartyHunt(first,second,"slime","party-fixed");
+    const two=resolvePartyHunt(first,second,"slime","party-fixed");
+    expect(one).toEqual(two);
+    expect(one[0].adventureXp).toBe(one[1].adventureXp);
+    expect((one[0].adventureLoot??[]).length+(one[1].adventureLoot??[]).length).toBeLessThanOrEqual(1);
+    expect(one.every(agent=>agent.completedHunts===1)).toBe(true);
+  });
+
+  it("settles a ready party once, then respects both members' hunt cooldown",()=>{
+    const world=createAiWorld(0);
+    const agents=world.agents.slice(0,2).map((agent,index)=>({...agent,zone:"forest" as const,activity:"hunt" as const,partyId:"party-test",tile:{col:10,row:8+index}}));
+    const once=resolveReadyPartyHunts(agents,500);
+    const again=resolveReadyPartyHunts(once,501);
+    expect(once.every(agent=>agent.lastHuntMinute===500)).toBe(true);
+    expect(again.map(agent=>agent.adventureXp)).toEqual(once.map(agent=>agent.adventureXp));
   });
 
   it("accumulates combat rewards through a scheduled world tick",()=>{

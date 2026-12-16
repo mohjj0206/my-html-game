@@ -91,3 +91,62 @@ export function assignHuntingParties(agents: readonly Agent[]): Agent[] {
   }
   return agents.map(agent => ({ ...agent, partyId: partyById.get(agent.id) ?? null }));
 }
+
+
+/** Resolves one shared encounter for a paired hunt and splits guaranteed rewards exactly once. */
+export function resolvePartyHunt(first: Agent, second: Agent, monsterId: MonsterId, encounterId: string): [Agent, Agent] {
+  const [leader, partner] = [first, second].sort((a, b) => a.id.localeCompare(b.id));
+  const result = resolveAgentHunt(leader, monsterId, encounterId);
+  const partnerBase = createCharacter(partner.classId, partner.name);
+  const partnerLevel = partner.adventureLevel ?? 1;
+  const partnerProgress = result.won ? grantExperience({
+    ...partnerBase, level: partnerLevel,
+    xp: (partner.adventureXp ?? 0) % (partnerLevel * 100),
+    xpToNext: partnerLevel * 100
+  }, result.xp) : null;
+  const leaderGold = Math.ceil(result.gold / 2);
+  const partnerGold = result.gold - leaderGold;
+  const summary = result.won
+    ? `${leader.name}與${partner.name}合作擊敗${result.monster}，隊伍取得 ${result.xp} EXP、${result.gold} 金幣。`
+    : `${leader.name}與${partner.name}未能擊敗${result.monster}，隊伍撤退。`;
+  const leaderAgent: Agent = { ...result.agent, adventureGold: (leader.adventureGold ?? 0) + leaderGold, lastHuntSummary: summary, lastHuntWon: result.won };
+  const partnerAgent: Agent = {
+    ...partner,
+    stamina: Math.max(0, partner.stamina - (result.won ? 14 : 22)),
+    morale: Math.max(0, Math.min(100, partner.morale + (result.won ? 5 : -8))),
+    supplies: Math.max(0, partner.supplies - 1),
+    completedHunts: partner.completedHunts + (result.won ? 1 : 0),
+    adventureWins: (partner.adventureWins ?? 0) + (result.won ? 1 : 0),
+    adventureLevel: partnerProgress?.character.level ?? partnerLevel,
+    adventureXp: (partner.adventureXp ?? 0) + result.xp,
+    adventureGold: (partner.adventureGold ?? 0) + partnerGold,
+    lastHuntSummary: summary,
+    lastHuntWon: result.won
+  };
+  return first.id === leader.id ? [leaderAgent, partnerAgent] : [partnerAgent, leaderAgent];
+}
+
+/** Applies a paired encounter only when both hunters are adjacent and their cooldowns have elapsed. */
+export function resolveReadyPartyHunts(agents: readonly Agent[], minute: number): Agent[] {
+  const next = agents.map(agent => ({ ...agent }));
+  const parties = new Map<string, number[]>();
+  next.forEach((agent, index) => {
+    if (!agent.partyId || agent.zone !== "forest" || agent.activity !== "hunt") return;
+    const members = parties.get(agent.partyId) ?? [];
+    members.push(index);
+    parties.set(agent.partyId, members);
+  });
+  for (const [partyId, members] of parties) {
+    if (members.length !== 2) continue;
+    const [aIndex, bIndex] = members;
+    const a = next[aIndex], b = next[bIndex];
+    const elapsedA = a.lastHuntMinute === undefined ? 45 : (minute - a.lastHuntMinute + 1440) % 1440;
+    const elapsedB = b.lastHuntMinute === undefined ? 45 : (minute - b.lastHuntMinute + 1440) % 1440;
+    const distance = Math.abs(a.tile.col - b.tile.col) + Math.abs(a.tile.row - b.tile.row);
+    if (elapsedA < 45 || elapsedB < 45 || distance > 1) continue;
+    const [updatedA, updatedB] = resolvePartyHunt(a, b, (a.completedHunts + b.completedHunts) % 3 === 2 ? "wolf" : "slime", `${minute}:${partyId}`);
+    next[aIndex] = { ...updatedA, lastHuntMinute: minute };
+    next[bIndex] = { ...updatedB, lastHuntMinute: minute };
+  }
+  return next;
+}

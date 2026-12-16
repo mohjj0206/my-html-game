@@ -3,7 +3,7 @@ import { findPath } from "../world/pathfinding";
 import { isWalkable } from "../world/map";
 import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
-import { assignHuntingParties } from "./adventures";
+import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -124,7 +124,7 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
    const chosen=decision!==agent.activity?{...agent,activity:decision,lastActionAt:next.worldMinute}:elapsed>=ACTION_INTERVAL?{...agent,lastActionAt:next.worldMinute}:agent;
    return applyActivity(chosen,decision,next.worldMinute,current);
   });
-  next.agents=assignHuntingParties(next.agents);
+  next.agents=assignHuntingParties(next.agents);\n  next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
  }
  return next;
 }
