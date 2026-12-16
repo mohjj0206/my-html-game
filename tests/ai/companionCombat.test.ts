@@ -65,6 +65,28 @@ describe("class-role player companions",()=>{
     const emptyMage={...initializeCompanionResources({...base,classId:"mage"}),companionMp:0};
     expect(resolveCompanionOffense(emptyMage,player,monster,near,playerTile,monsterTile,500).kind).toBe("none");
   });
+  it("knocks a warrior unconscious when guard damage depletes companion HP",()=>{
+    const fragile={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:5};
+    const result=resolveCompanionGuard(fragile,{...player,hp:90},20,near,playerTile,100);
+    expect(result.agent.companionHp).toBe(0);
+    expect(result.agent.companionDownUntilMinute).toBe(130);
+    expect(result.player.hp).toBe(83);
+    expect(resolveCompanionOffense(result.agent,player,monster,near,playerTile,monsterTile,110).kind).toBe("none");
+  });
+  it("keeps a downed companion unconscious until the recovery deadline, then revives partially",()=>{
+    const downed={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:0,companionMp:0,companionDownUntilMinute:130};
+    expect(recoverCompanionResources(downed,115)).toBe(downed);
+    const revived=recoverCompanionResources(downed,130);
+    expect(revived.companionHp).toBe(30);
+    expect(revived.companionMp).toBe(6);
+    expect(revived.companionDownUntilMinute).toBeUndefined();
+    expect(revived.memories?.at(-1)).toContain("恢復意識");
+  });
+  it("supports recovery deadlines that cross midnight",()=>{
+    const downed={...initializeCompanionResources({...base,classId:"ranger"}),companionHp:0,companionDownUntilMinute:10};
+    expect(recoverCompanionResources(downed,1435).companionHp).toBe(0);
+    expect(recoverCompanionResources(downed,10).companionHp).toBe(23);
+  });
   it("recovers companion HP and MP during world rest ticks",()=>{
     const recovering=recoverCompanionResources({...initializeCompanionResources({...base,classId:"mage"}),companionHp:20,companionMp:10});
     expect(recovering.companionHp).toBe(22);
@@ -74,7 +96,11 @@ describe("class-role player companions",()=>{
     const world=createAiWorld(0);
     world.agents[0]={...initializeCompanionResources({...world.agents[0],classId:"mage"}),companionHp:76,companionMp:90};
     expect(isValidAiWorld(world)).toBe(true);
-    world.agents[0]={...world.agents[0],companionHp:999};
+    world.agents[0]={...world.agents[0],companionHp:0,companionDownUntilMinute:120};
+    expect(isValidAiWorld(world)).toBe(true);
+    world.agents[0]={...world.agents[0],companionDownUntilMinute:1440};
+    expect(isValidAiWorld(world)).toBe(false);
+    world.agents[0]={...world.agents[0],companionDownUntilMinute:undefined,companionHp:999};
     expect(isValidAiWorld(world)).toBe(false);
   });
 });

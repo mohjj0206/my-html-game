@@ -42,7 +42,7 @@ export function resolveCompanionOffense(source:Agent,player:Character,monster:Mo
 export interface CompanionGuardResult {agent:Agent;player:Character;prevented:number;message:string|null;}
 
 /** Warriors intercept part of an adjacent monster hit using their own persistent HP. */
-export function resolveCompanionGuard(source:Agent,player:Character,incomingDamage:number,companionTile:TilePoint,playerTile:TilePoint):CompanionGuardResult {
+export function resolveCompanionGuard(source:Agent,player:Character,incomingDamage:number,companionTile:TilePoint,playerTile:TilePoint,minute=0):CompanionGuardResult {
   const agent=initializeCompanionResources(source);
   if(incomingDamage<=0)return {agent,player,prevented:0,message:null};
   if(agent.classId!=="warrior"||agent.companionHp!<=0||agent.stamina<1||distance(companionTile,playerTile)>2)return {agent,player:{...player,hp:Math.max(0,player.hp-incomingDamage)},prevented:0,message:null};
@@ -50,11 +50,25 @@ export function resolveCompanionGuard(source:Agent,player:Character,incomingDama
   if(prevented<=0)return {agent,player,prevented:0,message:null};
   const remaining=Math.max(0,incomingDamage-prevented);
   const hp=Math.max(0,agent.companionHp!-prevented);
-  const nextAgent={...agent,companionHp:hp,stamina:clamp(agent.stamina-1,0,100),memories:[...(agent.memories??[]),"替你擋下 "+prevented+" 點傷害。"].slice(-12)};
+  const nextAgent={...agent,companionHp:hp,stamina:clamp(agent.stamina-1,0,100),
+    ...(hp===0?{companionDownUntilMinute:(minute+30)%1440}:{}),
+    memories:[...(agent.memories??[]),"替你擋下 "+prevented+" 點傷害。"+(hp===0?"體力耗盡，陷入昏迷，需休整後才能歸隊。":"")].slice(-12)};
   return {agent:nextAgent,player:{...player,hp:Math.max(0,player.hp-remaining)},prevented,message:agent.name+"挺身擋下 "+prevented+" 點傷害"+(hp===0?"，隊友已無法繼續承受攻擊。":"。")};
 }
 
-export function recoverCompanionResources(agent:Agent):Agent {
+export function recoverCompanionResources(agent:Agent,minute=0):Agent {
   if(agent.companionHp===undefined&&agent.companionMp===undefined)return agent;
-  return {...agent,companionHp:clamp((agent.companionHp??maxHp(agent.classId))+2,0,maxHp(agent.classId)),companionMp:clamp((agent.companionMp??maxMp(agent.classId))+4,0,maxMp(agent.classId))};
+  const hp=agent.companionHp??maxHp(agent.classId);
+  const mp=agent.companionMp??maxMp(agent.classId);
+  if(hp<=0){
+    if(agent.companionDownUntilMinute===undefined)return agent;
+    const remaining=(agent.companionDownUntilMinute-minute+1440)%1440;
+    if(remaining>0)return agent;
+    const revivedHp=Math.max(1,Math.ceil(maxHp(agent.classId)*0.25));
+    const revivedMp=Math.ceil(maxMp(agent.classId)*0.2);
+    const {companionDownUntilMinute:_,...standing}=agent;
+    return {...standing,companionHp:revivedHp,companionMp:revivedMp,
+      memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命與魔力尚未完全恢復。"].slice(-12)};
+  }
+  return {...agent,companionHp:clamp(hp+2,0,maxHp(agent.classId)),companionMp:clamp(mp+4,0,maxMp(agent.classId))};
 }

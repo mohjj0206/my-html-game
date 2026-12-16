@@ -437,7 +437,7 @@ export class ForestScene extends Phaser.Scene {
       const guarder=companions.find(agent=>agent.classId==="warrior"&&(agent.companionHp??0)>0&&agent.stamina>0&&distance(agent.tile,this.playerTile)<=2);
       let actualDamage=result.damage;
       if(guarder){
-        const guard=resolveCompanionGuard(guarder,this.character,result.damage,guarder.tile,this.playerTile);
+        const guard=resolveCompanionGuard(guarder,this.character,result.damage,guarder.tile,this.playerTile,this.aiWorld.worldMinute);
         this.character=guard.player;actualDamage=Math.max(0,result.damage-guard.prevented);
         this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===guarder.id?guard.agent:agent)};
         if(guard.message)this.addLog(guard.message);
@@ -534,7 +534,7 @@ export class ForestScene extends Phaser.Scene {
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
-    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" HP "+(agent.companionHp??0)+"/"+({warrior:120,mage:76,ranger:92}[agent.classId])+" MP "+(agent.companionMp??0)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
+    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" HP "+(agent.companionHp??0)+"/"+({warrior:120,mage:76,ranger:92}[agent.classId])+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
