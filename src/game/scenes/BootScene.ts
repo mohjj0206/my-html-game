@@ -323,11 +323,12 @@ export class BootScene extends Phaser.Scene {
 
   private updatePrompt(): void {
     const resident = this.nearestResident();
+    const agent = this.nearestAiAgent();
     this.promptText.setText(resident
       ? resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available"
         ? "按 E 與莉亞接取森林清剿委託"
         : `按 E 與 ${resident.definition.name}（${resident.definition.role}）交談`
-      : questStatusText(this.questJournal));
+      : agent ? `按 E 與 ${agent.name} 交談（自主居民）` : questStatusText(this.questJournal));
   }
 
   private interactWithNearestResident(): void {
