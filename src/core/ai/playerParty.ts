@@ -2,6 +2,7 @@ import type { Agent } from "./agents";
 import type { TilePoint } from "../world/map";
 import { isForestWalkable } from "../world/forest";
 import { isWalkable } from "../world/map";
+import { initializeCompanionResources } from "./companionCombat";
 
 export interface PlayerPartyState {
   memberId: string;
@@ -28,7 +29,7 @@ export function inviteAgentToPlayerParty(agent:Agent,player:PlayerPartyPosition,
   if(agent.morale<35)return reject("目前心情不佳，想先整理自己的心情。");
   if(agent.stamina<30)return reject("體力不足，現在無法一起冒險。");
   if(agent.activity==="return")return reject("正準備返回自己的據點，暫時無法同行。");
-  const updated:Agent={...agent,lastPlayerInviteMinute:minute,
+  const updated:Agent={...initializeCompanionResources(agent),lastPlayerInviteMinute:minute,
     memories:[...(agent.memories??[]),"第"+minute+"分鐘：接受你的組隊邀請，開始共同冒險。"].slice(-12),
     lastDialogue:agent.name+"：「好，我願意和你一起冒險！」"};
   return {accepted:true,state:{memberId:agent.id,joinedAt:minute,lastInviteAt:minute},agent:updated,reason:agent.name+" 接受邀請，加入你的隊伍。"};
