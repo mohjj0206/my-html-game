@@ -91,6 +91,7 @@ export function assignHuntingParties(agents: readonly Agent[]): Agent[] {
       for (let j = i + 1; j < remaining.length; j += 1) {
         const first = remaining[i], second = remaining[j];
         const affinity = (first.relationships?.[second.id] ?? 0) + (second.relationships?.[first.id] ?? 0);
+        if (first.stamina < 20 || second.stamina < 20 || affinity <= -40) continue;
         candidates.push({ first, second, affinity });
       }
     }
