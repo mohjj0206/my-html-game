@@ -409,7 +409,7 @@ export class ForestScene extends Phaser.Scene {
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
     const companion=this.playerParty?this.aiWorld.agents.find(agent=>agent.id===this.playerParty?.memberId&&agent.zone==="forest"):undefined;
-    if(companion&&this.monsterState.hp>0&&distance(companion.tile,this.monsterTile)<=2&&distance(companion.tile,this.playerTile)<=3){
+    if(result.damage>0&&companion&&companion.stamina>0&&this.monsterState.hp>0&&distance(companion.tile,this.monsterTile)<=2&&distance(companion.tile,this.playerTile)<=3){
       const ally=createCharacter(companion.classId,companion.name);
       const allyDamage=calculateDamage(ally.attack+(companion.adventureLevel??1)-1,this.monsterState.defense,companion.classId==="mage"?1.25:1.1);
       this.monsterState={...this.monsterState,hp:Math.max(0,this.monsterState.hp-allyDamage)};
