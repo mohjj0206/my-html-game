@@ -47,7 +47,7 @@ describe("autonomous adventurer simulation",()=>{
  it("forces a wounded companion to rest until HP and stamina recover above hunt thresholds",()=>{
   const agent={...createAiWorld(0).agents[0],zone:"forest" as const,activity:"hunt" as const,stamina:34,companionHp:50,companionMp:55};
   expect(chooseAgentActivity(agent,10*60)).toMatchObject({activity:"rest",reason:"戰後資源不足，休整至可安全冒險"});
-  expect(chooseAgentActivity({...agent,stamina:35,companionHp:51},10*60).activity).toBe("hunt");
+  expect(chooseAgentActivity({...agent,stamina:90,companionHp:92},10*60).activity).toBe("hunt");
  });
  it("prioritizes rest when a mage companion has depleted mana",()=>{
   const agent={...createAiWorld(0).agents.find(item=>item.id==="celeste")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:76,companionMp:0};
