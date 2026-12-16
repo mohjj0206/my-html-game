@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {AI_AGENT_DEFINITIONS,chooseAgentActivity,createAiWorld,isValidAiWorld,partyFormationTarget,settleAiOffline,stepAiWorld} from "../../src/core/ai/agents";
+import {ACTIVE_WORLD_MINUTE_MS,AI_AGENT_DEFINITIONS,advanceAiWorldByElapsedTime,chooseAgentActivity,createAiWorld,isValidAiWorld,partyFormationTarget,settleAiOffline,stepAiWorld} from "../../src/core/ai/agents";
 import {createCharacter} from "../../src/core/character/character";
 import {createQuestJournal} from "../../src/core/quests/quests";
 import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/save";
@@ -74,6 +74,24 @@ describe("autonomous adventurer simulation",()=>{
   expect(next.agents.some(a=>a.lastActionAt>0)).toBe(true);
   expect(next.agents.some(a=>a.tile.col!==world.agents.find(old=>old.id===a.id)!.tile.col||a.tile.row!==world.agents.find(old=>old.id===a.id)!.tile.row)).toBe(true);
   expect(isValidAiWorld(next)).toBe(true);
+ });
+ it("catches up elapsed foreground world time after a background tab resumes",()=>{
+  const world=createAiWorld(1000);
+  const next=advanceAiWorldByElapsedTime(world,1000+3*ACTIVE_WORLD_MINUTE_MS);
+  expect(next.worldMinute).toBe(483);
+  expect(next.lastSimulatedAt).toBe(1000+3*ACTIVE_WORLD_MINUTE_MS);
+  expect(world.worldMinute).toBe(480);
+ });
+ it("bounds background catch-up and advances no more than the configured maximum",()=>{
+  const world=createAiWorld(0);
+  const next=advanceAiWorldByElapsedTime(world,1000*ACTIVE_WORLD_MINUTE_MS);
+  expect(next.worldMinute).toBe((480+480)%1440);
+  expect(next.lastSimulatedAt).toBe(1000*ACTIVE_WORLD_MINUTE_MS);
+ });
+ it("does not advance or move the timestamp backwards when the system clock changes",()=>{
+  const world=createAiWorld(10_000);
+  expect(advanceAiWorldByElapsedTime(world,9_000)).toBe(world);
+  expect(advanceAiWorldByElapsedTime(world,10_000+ACTIVE_WORLD_MINUTE_MS-1)).toBe(world);
  });
  it("caps offline settlement at eight hours and is idempotent on a second login",()=>{
   const world=createAiWorld(0);
