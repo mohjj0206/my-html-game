@@ -126,7 +126,8 @@ export function stepAiWorld(world:AiWorldState,minutes=1):AiWorldState{
    const chosen=decision!==agent.activity?{...agent,activity:decision,lastActionAt:next.worldMinute}:elapsed>=ACTION_INTERVAL?{...agent,lastActionAt:next.worldMinute}:agent;
    return applyActivity(chosen,decision,next.worldMinute,current);
   });
-  next.agents=assignHuntingParties(next.agents);\n  next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
+  next.agents=assignHuntingParties(next.agents);
+  next.agents=resolveReadyPartyHunts(next.agents,next.worldMinute);
  }
  return next;
 }
