@@ -4,6 +4,8 @@ import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../co
 import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
 import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
+import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
+import { saveBrowserGame } from "../../adapters/browserSave";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -28,6 +30,8 @@ export class ForestScene extends Phaser.Scene {
   private logText!: Phaser.GameObjects.Text;
   private inventoryText!: Phaser.GameObjects.Text;
   private inventoryOpen = false;
+  private questJournal!: QuestJournal;
+  private questText!: Phaser.GameObjects.Text;
   private logs: string[] = [];
   private nextPlayerMoveAt = 0;
   private nextMonsterTurnAt = 0;
@@ -41,6 +45,8 @@ export class ForestScene extends Phaser.Scene {
   create(): void {
     this.character = (this.registry.get("playerCharacter") as Character | undefined) ?? createCharacter("warrior");
     this.registry.set("playerCharacter", this.character);
+    this.questJournal = (this.registry.get("questJournal") as QuestJournal | undefined) ?? createQuestJournal();
+    this.registry.set("questJournal", this.questJournal);
     this.playerTile = { ...FOREST_START };
     this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
     this.cameras.main.setBackgroundColor("#17251d");
@@ -58,6 +64,7 @@ export class ForestScene extends Phaser.Scene {
     if (!this.cursors || !this.keys) return;
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
       this.registry.set("playerCharacter", this.character);
+      saveBrowserGame(this.character, this.questJournal);
       this.scene.start("BootScene");
       return;
     }
@@ -188,6 +195,11 @@ export class ForestScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+    this.questText = this.add.text(390, 18, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#e8e1cd",
+      backgroundColor: "#14231df2", padding: { x: 10, y: 9 },
+      wordWrap: { width: 185 }
+    }).setScrollFactor(0).setDepth(2002);
     this.inventoryText = this.add.text(590, 18, "", {
       fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#e8e1cd",
       backgroundColor: "#14231df2", padding: { x: 10, y: 9 }, lineSpacing: 5,
@@ -254,6 +266,11 @@ export class ForestScene extends Phaser.Scene {
   private resolveVictory(): void {
     const reward = grantExperience(this.character, this.monsterState.xpReward);
     this.character = reward.character;
+    const questResult = recordForestMonsterDefeat(this.character, this.questJournal);
+    this.character = questResult.character;
+    this.questJournal = questResult.journal;
+    this.registry.set("questJournal", this.questJournal);
+    if (questResult.message) this.addLog(questResult.message);
     const loot = rollLoot(this.monsterState);
     this.character.gold += loot.gold;
     if (loot.item) this.character.inventory = [...this.character.inventory, loot.item];
@@ -305,6 +322,9 @@ export class ForestScene extends Phaser.Scene {
   private refreshHud(): void {
     if (!this.statusText || !this.monsterText) return;
     this.registry.set("playerCharacter", this.character);
+    this.registry.set("questJournal", this.questJournal);
+    saveBrowserGame(this.character, this.questJournal);
+    this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +

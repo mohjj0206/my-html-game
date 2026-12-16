@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 import { createCharacter } from "../../core/character/character";
+import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
+import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
@@ -28,6 +30,7 @@ export class BootScene extends Phaser.Scene {
   private escapeKey!: Phaser.Input.Keyboard.Key;
   private forestKey!: Phaser.Input.Keyboard.Key;
   private residents: ResidentActor[] = [];
+  private questJournal!: QuestJournal;
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
@@ -39,7 +42,10 @@ export class BootScene extends Phaser.Scene {
   constructor() { super("BootScene"); }
 
   create(): void {
-    if (!this.registry.get("playerCharacter")) this.registry.set("playerCharacter", createCharacter("warrior"));
+    const saved = loadBrowserSave();
+    if (!this.registry.get("playerCharacter")) this.registry.set("playerCharacter", saved?.character ?? createCharacter("warrior"));
+    if (!this.registry.get("questJournal")) this.registry.set("questJournal", saved?.quests ?? createQuestJournal());
+    this.questJournal = this.registry.get("questJournal") as QuestJournal;
     this.cameras.main.setBackgroundColor("#182820");
     this.drawWorld();
     this.createResidents();
@@ -62,6 +68,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
+      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal);
       this.scene.start("ForestScene");
       return;
     }
@@ -189,7 +196,7 @@ export class BootScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
     }).setScrollFactor(0).setDepth(2001);
 
-    this.promptText = this.add.text(16, 520, "村民正在過著自己的日常……　按 F 前往幽暗森林", {
+    this.promptText = this.add.text(16, 520, "與莉亞交談接取森林委託｜F 前往幽暗森林", {
       fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
@@ -230,8 +237,10 @@ export class BootScene extends Phaser.Scene {
   private updatePrompt(): void {
     const resident = this.nearestResident();
     this.promptText.setText(resident
-      ? `按 E 與 ${resident.definition.name}（${resident.definition.role}）交談`
-      : "村民正在過著自己的日常……");
+      ? resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available"
+        ? "按 E 與莉亞接取森林清剿委託"
+        : `按 E 與 ${resident.definition.name}（${resident.definition.role}）交談`
+      : questStatusText(this.questJournal));
   }
 
   private interactWithNearestResident(): void {
@@ -239,7 +248,15 @@ export class BootScene extends Phaser.Scene {
     if (!resident) return;
     const nameLabel = this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     nameLabel.setText(`${resident.definition.name} · ${resident.definition.role}`);
-    this.dialogueText.setText(resident.definition.greeting);
+    if (resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available") {
+      this.questJournal = acceptForestPatrol(this.questJournal);
+      this.registry.set("questJournal", this.questJournal);
+      const character = this.registry.get("playerCharacter");
+      saveBrowserGame(character, this.questJournal);
+      this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
+    } else {
+      this.dialogueText.setText(`${resident.definition.greeting}\n\n${questStatusText(this.questJournal)}`);
+    }
     this.dialoguePanel.setVisible(true);
     this.dialogueOpen = true;
   }
@@ -247,6 +264,7 @@ export class BootScene extends Phaser.Scene {
   private closeDialogue(): void {
     this.dialoguePanel.setVisible(false);
     this.dialogueOpen = false;
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal);
   }
 
   private movePlayer(direction: MoveDirection, time: number): void {
