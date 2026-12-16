@@ -251,7 +251,7 @@ export class BootScene extends Phaser.Scene {
     if(this.playerParty){const companion=before.agents.find(agent=>agent.id===this.playerParty?.memberId);if(companion)this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?{...agent,zone:"village" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent)};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
     this.refreshAiPanel();
     this.syncAiActors();
   }
@@ -359,7 +359,7 @@ export class BootScene extends Phaser.Scene {
       this.questJournal = acceptForestPatrol(this.questJournal);
       this.registry.set("questJournal", this.questJournal);
       const character = this.registry.get("playerCharacter");
-      saveBrowserGame(character, this.questJournal, this.aiWorld);
+      saveBrowserGame(character, this.questJournal, this.aiWorld, this.playerParty);
       this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
     } else {
       this.dialogueText.setText(`${resident.definition.greeting}\n\n${questStatusText(this.questJournal)}`);
@@ -390,7 +390,7 @@ export class BootScene extends Phaser.Scene {
     const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     nameLabel.setText(`${agent.name} · ${relationshipLabel(result.relationship)}`);
     this.dialogueText.setText(`${result.response}\n\n${result.accepted?"彼此關係："+relationshipLabel(result.relationship)+"（"+(result.relationship>=0?"+":"")+(result.relationship-(agent.relationships?.player??0))+"）": "你們剛談過，對方希望稍後再聊。"}\n\nE / ESC 關閉`);
-    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld);
+    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,this.playerParty);
     this.dialogueAgentId=null;
     this.refreshAiPanel();
   }
@@ -399,7 +399,7 @@ export class BootScene extends Phaser.Scene {
     this.dialoguePanel.setVisible(false);
     this.dialogueOpen = false;
     this.dialogueAgentId = null;
-    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
   }
 
   private movePlayer(direction: MoveDirection, time: number): void {
