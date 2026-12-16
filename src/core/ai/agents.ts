@@ -57,6 +57,7 @@ export function createAiWorld(now=Date.now()):AiWorldState{
  return {version:1,worldMinute:480,lastSimulatedAt:now,agents:AI_AGENT_DEFINITIONS.map(d=>({...d,tile:{...d.start},zone:d.home,activity:"social",state:"idle",stamina:80,morale:70,supplies:3,completedHunts:0,lastActionAt:480,adventureWins:0,adventureLevel:1,adventureXp:0,adventureGold:0,adventureLoot:[],partyId:null,memories:[],relationships:{}}))};
 }
 export function chooseAgentActivity(agent:Agent,minute:number):AgentDecision{
+ if(agent.companionHp!==undefined&&agent.companionHp<=0)return {activity:"rest",score:Number.POSITIVE_INFINITY,reason:"昏迷休整"};
  const options:AgentActivity[]=["rest","gather","explore","hunt","return","social"];
  const scored=options.map((activity,index)=>{
   let score=scheduleBias(activity,minute);
@@ -131,6 +132,7 @@ function moveAgent(agent:Agent,activity:AgentActivity,all:readonly Agent[]):Agen
  return next;
 }
 function applyActivity(agent:Agent,a:AgentActivity,m:number,all:readonly Agent[]):Agent{
+ if(agent.companionHp!==undefined&&agent.companionHp<=0)return {...agent,activity:"rest",state:"resting",partyId:null};
  let n=moveAgent(agent,a,all);
  n.activity=a;
  if(a==="rest"){n.stamina=clamp(n.stamina+2,0,100);n.state="resting";}
