@@ -3,7 +3,6 @@ import { createCharacter } from "../../core/character/character";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { buildPlayerGreeting, interactWithAgent, relationshipLabel, type PlayerInteractionChoice } from "../../core/ai/social";
 import { dismissPlayerParty, findPlayerCompanionFollowTile, inviteAgentToPlayerParty, type PlayerPartyState } from "../../core/ai/playerParty";
-import { FOREST_START } from "../../core/world/forest";
 import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
 import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
@@ -245,7 +244,9 @@ export class BootScene extends Phaser.Scene {
   private updateAiWorld(time: number): void {
     if (time < this.nextAiTickAt) return;
     this.nextAiTickAt = time + 5000;
+    const before=this.aiWorld;
     this.aiWorld = stepAiWorld(this.aiWorld, 1);
+    if(this.playerParty){const companion=before.agents.find(agent=>agent.id===this.playerParty?.memberId);if(companion)this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>agent.id===companion.id?{...agent,zone:"village" as const,tile:{...companion.tile},activity:"social" as const,state:"idle" as const}:agent)};}
     this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld);
