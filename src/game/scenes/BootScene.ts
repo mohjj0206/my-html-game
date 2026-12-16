@@ -272,12 +272,12 @@ export class BootScene extends Phaser.Scene {
 
     const trackerBackground = this.add.graphics().setScrollFactor(0).setDepth(2000);
     trackerBackground.fillStyle(0x14231d, 0.94);
-    trackerBackground.fillRoundedRect(680, 160, 264, 112, 9);
+    trackerBackground.fillRoundedRect(14, 104, 286, 112, 9);
     trackerBackground.lineStyle(1, 0xc5a66c, 0.65);
-    trackerBackground.strokeRoundedRect(680, 160, 264, 112, 9);
-    this.questTracker = this.add.text(695, 174, "", {
+    trackerBackground.strokeRoundedRect(14, 104, 286, 112, 9);
+    this.questTracker = this.add.text(29, 118, "", {
       fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f0e6cc",
-      lineSpacing: 6, wordWrap: { width: 234 }
+      lineSpacing: 6, wordWrap: { width: 256 }
     }).setScrollFactor(0).setDepth(2001);
     this.refreshQuestTracker();
 
