@@ -1,0 +1,59 @@
+import type { Agent } from "./agents";
+import type { Character } from "../character/character";
+import type { MonsterState } from "../combat/monsters";
+import type { TilePoint } from "../world/map";
+
+const distance=(a:TilePoint,b:TilePoint)=>Math.abs(a.col-b.col)+Math.abs(a.row-b.row);
+const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
+const maxHp=(classId:Agent["classId"])=>classId==="warrior"?120:classId==="mage"?76:92;
+const maxMp=(classId:Agent["classId"])=>classId==="mage"?90:classId==="ranger"?55:30;
+const ready=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=1;
+
+export function initializeCompanionResources(agent:Agent):Agent {
+  return {...agent,companionHp:agent.companionHp??maxHp(agent.classId),companionMp:agent.companionMp??maxMp(agent.classId)};
+}
+
+export interface CompanionOffenseResult {agent:Agent;player:Character;monster:MonsterState;message:string|null;kind:"attack"|"heal"|"none";amount:number;}
+
+/** Class-specific companion action: warrior melee, ranger shot, mage heal or arcane bolt. */
+export function resolveCompanionOffense(source:Agent,player:Character,monster:MonsterState,companionTile:TilePoint,playerTile:TilePoint,monsterTile:TilePoint,minute:number):CompanionOffenseResult {
+  const agent=initializeCompanionResources(source);
+  const none=(message:string|null=null):CompanionOffenseResult=>({agent,player,monster,message,kind:"none",amount:0});
+  if(monster.hp<=0||agent.stamina<1||!ready(minute,agent.lastCompanionActionMinute))return none();
+  if(distance(companionTile,playerTile)>3||distance(companionTile,monsterTile)>(agent.classId==="ranger"?3:2))return none();
+  const level=Math.max(1,agent.adventureLevel??1);
+  const defense=monster.defense;
+  if(agent.classId==="mage"&&player.hp<=Math.floor(player.maxHp*0.65)&&agent.companionMp!>=18){
+    const healed=Math.min(26,player.maxHp-player.hp);
+    if(healed>0)return {agent:{...agent,companionMp:agent.companionMp!-18,stamina:clamp(agent.stamina-1,0,100),lastCompanionActionMinute:minute,memories:[...(agent.memories??[]),"在戰鬥中施放治療術，替你恢復 "+healed+" HP。"].slice(-12)},
+      player:{...player,hp:player.hp+healed},monster,message:agent.name+"施放治療術，恢復你 "+healed+" HP。",kind:"heal",amount:healed};
+  }
+  if(agent.classId==="mage"&&agent.companionMp!<12)return none(agent.name+"的魔力不足，暫時無法施法。");
+  const raw=agent.classId==="mage"?10+level*2:agent.classId==="ranger"?9+level*2:11+level*2;
+  const damage=Math.max(1,Math.floor(raw-defense*(agent.classId==="mage"?0.7:1)));
+  const mpCost=agent.classId==="mage"?12:0;
+  const staminaCost=agent.classId==="warrior"?3:2;
+  const nextMonster={...monster,hp:Math.max(0,monster.hp-damage)};
+  const verb=agent.classId==="warrior"?"重斬":agent.classId==="ranger"?"精準射擊":"奧術飛彈";
+  return {agent:{...agent,companionMp:agent.companionMp!-mpCost,stamina:clamp(agent.stamina-staminaCost,0,100),lastCompanionActionMinute:minute,memories:[...(agent.memories??[]),"與你並肩作戰，施展"+verb+"造成 "+damage+" 傷害。"].slice(-12)},
+    player,monster:nextMonster,message:agent.name+"使用「"+verb+"」，造成 "+damage+" 點傷害。",kind:"attack",amount:damage};
+}
+
+export interface CompanionGuardResult {agent:Agent;player:Character;prevented:number;message:string|null;}
+
+/** Warriors intercept part of an adjacent monster hit using their own persistent HP. */
+export function resolveCompanionGuard(source:Agent,player:Character,incomingDamage:number,companionTile:TilePoint,playerTile:TilePoint):CompanionGuardResult {
+  const agent=initializeCompanionResources(source);
+  if(agent.classId!=="warrior"||agent.companionHp!<=0||agent.stamina<1||distance(companionTile,playerTile)>2||incomingDamage<=0)return {agent,player,prevented:0,message:null};
+  const prevented=Math.min(Math.ceil(incomingDamage*0.4),agent.companionHp!);
+  if(prevented<=0)return {agent,player,prevented:0,message:null};
+  const remaining=Math.max(0,incomingDamage-prevented);
+  const hp=Math.max(0,agent.companionHp!-prevented);
+  const nextAgent={...agent,companionHp:hp,stamina:clamp(agent.stamina-1,0,100),memories:[...(agent.memories??[]),"替你擋下 "+prevented+" 點傷害。"].slice(-12)};
+  return {agent:nextAgent,player:{...player,hp:Math.max(0,player.hp-remaining)},prevented,message:agent.name+"挺身擋下 "+prevented+" 點傷害"+(hp===0?"，隊友已無法繼續承受攻擊。":"。")};
+}
+
+export function recoverCompanionResources(agent:Agent):Agent {
+  if(agent.companionHp===undefined&&agent.companionMp===undefined)return agent;
+  return {...agent,companionHp:clamp((agent.companionHp??maxHp(agent.classId))+2,0,maxHp(agent.classId)),companionMp:clamp((agent.companionMp??maxMp(agent.classId))+4,0,maxMp(agent.classId))};
+}
