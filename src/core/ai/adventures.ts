@@ -95,6 +95,7 @@ export function assignHuntingParties(agents: readonly Agent[]): Agent[] {
         candidates.push({ first, second, affinity });
       }
     }
+    if (candidates.length === 0) break;
     candidates.sort((a, b) => b.affinity - a.affinity ||
       a.first.id.localeCompare(b.first.id) || a.second.id.localeCompare(b.second.id));
     const pair = candidates[0];
