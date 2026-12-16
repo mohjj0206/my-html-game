@@ -76,24 +76,26 @@ export function resolveCompanionGuard(source:Agent,player:Character,incomingDama
 
 export function recoverCompanionResources(agent:Agent,minute=0):Agent {
   if(agent.companionHp===undefined&&agent.companionMp===undefined)return agent;
+  // A world recovery tick may be retried after a save/load or caller retry. Apply it once per game minute.
+  if(agent.lastCompanionRecoveryMinute===minute)return agent;
   const hp=agent.companionHp??companionMaxHp(agent);
   const mp=agent.companionMp??companionMaxMp(agent);
   if(hp<=0){
-    if(agent.companionDownUntilMinute===undefined)return agent;
+    if(agent.companionDownUntilMinute===undefined)return {...agent,lastCompanionRecoveryMinute:minute};
     const overdue=(minute-agent.companionDownUntilMinute+1440)%1440;
-    if(overdue>720)return agent;
+    if(overdue>720)return {...agent,lastCompanionRecoveryMinute:minute};
     const revivedHp=Math.max(1,Math.ceil(companionMaxHp(agent)*0.25));
     const revivedMp=Math.ceil(companionMaxMp(agent)*0.2);
     const {companionDownUntilMinute:_,...standing}=agent;
-    return {...standing,companionHp:revivedHp,companionMp:revivedMp,stamina:clamp(agent.stamina+10,0,100),
+    return {...standing,companionHp:revivedHp,companionMp:revivedMp,lastCompanionRecoveryMinute:minute,stamina:clamp(agent.stamina+10,0,100),
       memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命、魔力與部分體力逐步恢復。"].slice(-12)};
   }
   // Living companions recover combat resources only while resting; active adventuring
   // must not grant passive healing or mana regeneration.
-  if(agent.activity!=="rest")return agent;
+  if(agent.activity!=="rest")return {...agent,lastCompanionRecoveryMinute:minute};
   // Rest activity already restores stamina every simulated minute in applyActivity().
   // Keep this 15-minute recovery tick focused on HP/MP to avoid double-counting stamina.
-  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent))};
+  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent)),lastCompanionRecoveryMinute:minute};
 }
 
 /** Order party actions so emergency healing resolves before damage can end the encounter. */
