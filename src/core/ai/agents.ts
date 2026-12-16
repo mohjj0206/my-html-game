@@ -193,5 +193,6 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.relationships===undefined||!!a.relationships&&typeof a.relationships==="object"&&!Array.isArray(a.relationships)&&Object.entries(a.relationships).every(([id,score])=>(id==="player"||AI_AGENT_DEFINITIONS.some(d=>d.id===id))&&typeof score==="number"&&Number.isInteger(score)&&score>=-100&&score<=100))&&
    (a.lastSocialMinute===undefined||Number.isInteger(a.lastSocialMinute)&&a.lastSocialMinute>=0&&a.lastSocialMinute<1440)&&
    (a.lastDialogue===undefined||typeof a.lastDialogue==="string")&&
-   (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440)&&\n   (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440));
+   (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440)&&
+   (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440));
 }
