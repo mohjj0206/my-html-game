@@ -67,6 +67,32 @@ describe("AI autonomous adventures",()=>{
     expect(settled.map(agent=>agent.adventureXp)).toEqual([warrior.adventureXp,mage.adventureXp]);
   });
 
+  it("excludes companions below HP, mana or stamina thresholds from new hunting parties",()=>{
+    const world=createAiWorld(0);
+    const lowHp={...world.agents[0],zone:"forest" as const,activity:"hunt" as const,companionHp:40,companionMp:55,stamina:90};
+    const ready={...world.agents[1],zone:"forest" as const,activity:"hunt" as const,companionHp:120,companionMp:30,stamina:90};
+    expect(assignHuntingParties([lowHp,ready]).every(agent=>agent.partyId===null)).toBe(true);
+    const lowMana={...world.agents.find(agent=>agent.classId==="mage")!,zone:"forest" as const,activity:"hunt" as const,companionHp:76,companionMp:20,stamina:90};
+    expect(assignHuntingParties([lowMana,ready]).every(agent=>agent.partyId===null)).toBe(true);
+    const exhausted={...ready,stamina:34};
+    expect(assignHuntingParties([exhausted,{...ready,id:"second"}]).every(agent=>agent.partyId===null)).toBe(true);
+  });
+
+  it("puts player companions into post-battle rest and clears the completed hunt party",()=>{
+    const world=createAiWorld(0);
+    const first={...world.agents.find(agent=>agent.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},companionHp:92,companionMp:55};
+    const second={...world.agents.find(agent=>agent.id==="borin")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:9},companionHp:120,companionMp:30};
+    const [a,b]=resolvePartyHunt(first,second,"slime","510:hunt-aria-borin");
+    expect(a.activity).toBe("rest");
+    expect(b.activity).toBe("rest");
+    expect(a.state).toBe("resting");
+    expect(b.state).toBe("resting");
+    expect(a.partyId).toBeNull();
+    expect(b.partyId).toBeNull();
+    expect(a.lastActionAt).toBe(510);
+    expect(b.lastActionAt).toBe(510);
+  });
+
   it("shares one deterministic party encounter and does not duplicate loot",()=>{
     const world=createAiWorld(0);
     const first={...world.agents.find(a=>a.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8}};
