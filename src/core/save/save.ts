@@ -2,14 +2,16 @@ import type { Character } from "../character/character";
 import { createCharacter } from "../character/character";
 import { createQuestJournal, type QuestJournal } from "../quests/quests";
 import { createAiWorld, isValidAiWorld, type AiWorldState } from "../ai/agents";
+import { isValidPlayerParty, type PlayerPartyState } from "../ai/playerParty";
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export interface GameSave {
   version: typeof SAVE_VERSION;
   savedAt: number;
   character: Character;
   quests: QuestJournal;
   aiWorld: AiWorldState;
+  playerParty: PlayerPartyState | null;
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -34,18 +36,20 @@ function isQuestJournal(value:unknown):value is QuestJournal {
     Number.isInteger(quest.defeats)&&quest.defeats>=0&&quest.defeats<=3&&
     (quest.status!=="completed"||quest.defeats===3)&&(quest.status!=="available"||quest.defeats===0);
 }
-export function createGameSave(character:Character,quests:QuestJournal,savedAt=Date.now(),aiWorld:AiWorldState=createAiWorld(savedAt)):GameSave {
+export function createGameSave(character:Character,quests:QuestJournal,savedAt=Date.now(),aiWorld:AiWorldState=createAiWorld(savedAt),playerParty:PlayerPartyState|null=null):GameSave {
   return {version:SAVE_VERSION,savedAt,character:{...character,inventory:[...character.inventory],equipment:{...character.equipment}},
-    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))}};
+    quests:{forestPatrol:{...quests.forestPatrol}},aiWorld:{...aiWorld,agents:aiWorld.agents.map(a=>({...a,tile:{...a.tile},preferred:[...a.preferred],adventureLoot:[...(a.adventureLoot??[])],memories:[...(a.memories??[])],relationships:{...(a.relationships??{})}}))},playerParty:playerParty?{...playerParty}:null};
 }
 export function parseGameSave(serialized:string):GameSave|null {
   try{
     const value:unknown=JSON.parse(serialized);
-    if(!isRecord(value)||![1,SAVE_VERSION].includes(Number(value.version))||typeof value.savedAt!=="number"||
+    if(!isRecord(value)||![1,2,SAVE_VERSION].includes(Number(value.version))||typeof value.savedAt!=="number"||
       !Number.isFinite(value.savedAt)||!isCharacter(value.character)||!isQuestJournal(value.quests))return null;
     const aiWorld=value.version===1?createAiWorld(value.savedAt):value.aiWorld;
     if(!isValidAiWorld(aiWorld))return null;
-    return createGameSave(value.character,value.quests,value.savedAt,aiWorld);
+    const playerParty=value.version>=3?value.playerParty:null;
+    if(playerParty!==null&&!isValidPlayerParty(playerParty,aiWorld))return null;
+    return createGameSave(value.character,value.quests,value.savedAt,aiWorld,playerParty);
   }catch{return null;}
 }
 export function createNewGameState():{character:Character;quests:QuestJournal}{
