@@ -44,7 +44,7 @@ export function createGameSave(character:Character,quests:QuestJournal,savedAt=D
 export function parseGameSave(serialized:string):GameSave|null {
   try{
     const value:unknown=JSON.parse(serialized);
-    if(!isRecord(value)||![1,2,SAVE_VERSION].includes(Number(value.version))||typeof value.savedAt!=="number"||
+    if(!isRecord(value)||![1,2,3,SAVE_VERSION].includes(Number(value.version))||typeof value.savedAt!=="number"||
       !Number.isFinite(value.savedAt)||!isCharacter(value.character)||!isQuestJournal(value.quests))return null;
     const aiWorld=value.version===1?createAiWorld(value.savedAt):value.aiWorld;
     if(!isValidAiWorld(aiWorld))return null;
