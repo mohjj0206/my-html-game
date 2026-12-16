@@ -5,7 +5,7 @@ import { isForestWalkable, FOREST_START } from "../world/forest";
 import { resolveAgentHunt } from "./adventures";
 import { assignHuntingParties, resolveReadyPartyHunts } from "./adventures";
 import { resolveAiSupportRequests, resolveSocialInteractions } from "./social";
-import { recoverCompanionResources } from "./companionCombat";
+import { companionMaxHp, companionMaxMp, recoverCompanionResources } from "./companionCombat";
 
 export type AgentClass = "warrior" | "mage" | "ranger";
 export type AgentActivity = "rest" | "gather" | "explore" | "hunt" | "return" | "social";
@@ -198,8 +198,8 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440)&&
    (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440)&&
    (a.lastPlayerInviteMinute===undefined||Number.isInteger(a.lastPlayerInviteMinute)&&a.lastPlayerInviteMinute>=0&&a.lastPlayerInviteMinute<1440)&&
-   (a.companionHp===undefined||Number.isFinite(a.companionHp)&&a.companionHp>=0&&a.companionHp<=(a.classId==="warrior"?120:a.classId==="mage"?76:92))&&
-   (a.companionMp===undefined||Number.isFinite(a.companionMp)&&a.companionMp>=0&&a.companionMp<=(a.classId==="mage"?90:a.classId==="ranger"?55:30))&&
+   (a.companionHp===undefined||Number.isFinite(a.companionHp)&&a.companionHp>=0&&a.companionHp<=companionMaxHp(a))&&
+   (a.companionMp===undefined||Number.isFinite(a.companionMp)&&a.companionMp>=0&&a.companionMp<=companionMaxMp(a))&&
    (a.companionDownUntilMinute===undefined||Number.isInteger(a.companionDownUntilMinute)&&a.companionDownUntilMinute>=0&&a.companionDownUntilMinute<1440)&&
    (a.lastCompanionActionMinute===undefined||Number.isInteger(a.lastCompanionActionMinute)&&a.lastCompanionActionMinute>=0&&a.lastCompanionActionMinute<1440));
 }

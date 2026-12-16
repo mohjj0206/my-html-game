@@ -9,7 +9,8 @@ import { saveBrowserGame } from "../../adapters/browserSave";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
-import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard } from "../../core/ai/companionCombat";
+import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard, companionMaxHp, companionMaxMp } from "../../core/ai/companionCombat";
+import { awardPartyExperience } from "../../core/ai/companionProgression";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
@@ -479,6 +480,16 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("questJournal", this.questJournal);
     if (questResult.message) this.addLog(questResult.message);
     const loot = rollLoot(this.monsterState);
+    if (this.playerParty) {
+      const partyProgress = awardPartyExperience(this.aiWorld.agents, this.playerParty.memberIds, this.monsterState.xpReward);
+      this.aiWorld = { ...this.aiWorld, agents: partyProgress.agents };
+      const earned = Object.entries(partyProgress.shares).map(([id, xp]) => {
+        const member = this.aiWorld.agents.find(agent => agent.id === id);
+        return member ? member.name + " +" + xp + " EXP" : "";
+      }).filter(Boolean);
+      if (earned.length) this.addLog("隊伍經驗分配：" + earned.join("、") + "。");
+      partyProgress.levelUps.forEach(message => this.addLog(message + "，能力提升！"));
+    }
     this.character.gold += loot.gold;
     if (loot.item) this.character.inventory = [...this.character.inventory, loot.item];
     this.addLog(`擊敗${this.monsterState.name}！獲得 ${this.monsterState.xpReward} EXP、${loot.gold} 金幣。`);
@@ -534,7 +545,7 @@ export class ForestScene extends Phaser.Scene {
     this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
     const skill = skillForClass(this.character.classId);
     const companions=this.playerParty?this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)):[];
-    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" HP "+(agent.companionHp??0)+"/"+({warrior:120,mage:76,ranger:92}[agent.classId])+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
+    const partyLine=companions.length?"\n隊伍 "+companions.length+"/3："+companions.map(agent=>agent.name+"("+({warrior:"戰",mage:"法",ranger:"遊"}[agent.classId])+" Lv."+(agent.adventureLevel??1)+" HP "+(agent.companionHp??0)+"/"+companionMaxHp(agent)+(agent.companionHp===0?"（昏迷）":"")+" MP "+(agent.companionMp??0)+" 體 "+agent.stamina+")").join("｜"):"\n隊伍：目前沒有隊友";
     this.statusText.setText(
       `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
       `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +

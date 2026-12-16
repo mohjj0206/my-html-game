@@ -5,12 +5,14 @@ import type { TilePoint } from "../world/map";
 
 const distance=(a:TilePoint,b:TilePoint)=>Math.abs(a.col-b.col)+Math.abs(a.row-b.row);
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
-const maxHp=(classId:Agent["classId"])=>classId==="warrior"?120:classId==="mage"?76:92;
-const maxMp=(classId:Agent["classId"])=>classId==="mage"?90:classId==="ranger"?55:30;
+const baseHp=(classId:Agent["classId"])=>classId==="warrior"?120:classId==="mage"?76:92;
+const baseMp=(classId:Agent["classId"])=>classId==="mage"?90:classId==="ranger"?55:30;
+export const companionMaxHp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseHp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*12;
+export const companionMaxMp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseMp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*6;
 const ready=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=1;
 
 export function initializeCompanionResources(agent:Agent):Agent {
-  return {...agent,companionHp:agent.companionHp??maxHp(agent.classId),companionMp:agent.companionMp??maxMp(agent.classId)};
+  return {...agent,companionHp:Math.min(agent.companionHp??companionMaxHp(agent),companionMaxHp(agent)),companionMp:Math.min(agent.companionMp??companionMaxMp(agent),companionMaxMp(agent))};
 }
 
 export interface CompanionOffenseResult {agent:Agent;player:Character;monster:MonsterState;message:string|null;kind:"attack"|"heal"|"none";amount:number;}
@@ -58,19 +60,19 @@ export function resolveCompanionGuard(source:Agent,player:Character,incomingDama
 
 export function recoverCompanionResources(agent:Agent,minute=0):Agent {
   if(agent.companionHp===undefined&&agent.companionMp===undefined)return agent;
-  const hp=agent.companionHp??maxHp(agent.classId);
-  const mp=agent.companionMp??maxMp(agent.classId);
+  const hp=agent.companionHp??companionMaxHp(agent);
+  const mp=agent.companionMp??companionMaxMp(agent);
   if(hp<=0){
     if(agent.companionDownUntilMinute===undefined)return agent;
     const overdue=(minute-agent.companionDownUntilMinute+1440)%1440;
     if(overdue>720)return agent;
-    const revivedHp=Math.max(1,Math.ceil(maxHp(agent.classId)*0.25));
-    const revivedMp=Math.ceil(maxMp(agent.classId)*0.2);
+    const revivedHp=Math.max(1,Math.ceil(companionMaxHp(agent)*0.25));
+    const revivedMp=Math.ceil(companionMaxMp(agent)*0.2);
     const {companionDownUntilMinute:_,...standing}=agent;
     return {...standing,companionHp:revivedHp,companionMp:revivedMp,
       memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命與魔力尚未完全恢復。"].slice(-12)};
   }
-  return {...agent,companionHp:clamp(hp+2,0,maxHp(agent.classId)),companionMp:clamp(mp+4,0,maxMp(agent.classId))};
+  return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent))};
 }
 
 /** Order party actions so emergency healing resolves before damage can end the encounter. */
@@ -87,5 +89,5 @@ export function orderCompanionsForAction(agents:readonly Agent[],playerHpRatio:n
 /** Pick one healthy frontline warrior; prefer the healthiest defender to avoid repeated knockouts. */
 export function selectCompanionGuard(agents:readonly Agent[],playerTile:TilePoint):Agent|undefined{
   return agents.filter(agent=>agent.classId==="warrior"&&(agent.companionHp??0)>0&&agent.stamina>0&&distance(agent.tile,playerTile)<=2)
-    .sort((a,b)=>((b.companionHp??0)/maxHp(b.classId))-((a.companionHp??0)/maxHp(a.classId))||b.stamina-a.stamina||a.id.localeCompare(b.id))[0];
+    .sort((a,b)=>((b.companionHp??0)/companionMaxHp(b))-((a.companionHp??0)/companionMaxHp(a))||b.stamina-a.stamina||a.id.localeCompare(b.id))[0];
 }
