@@ -195,7 +195,10 @@ describe("class-role player companions",()=>{
   });
   it("keeps a downed companion unconscious until the recovery deadline, then revives partially",()=>{
     const downed={...initializeCompanionResources({...base,classId:"warrior"}),companionHp:0,companionMp:0,companionDownUntilMinute:130};
-    expect(recoverCompanionResources(downed,115)).toBe(downed);
+    const beforeDeadline=recoverCompanionResources(downed,115);
+    expect(beforeDeadline.companionHp).toBe(0);
+    expect(beforeDeadline.companionDownUntilMinute).toBe(130);
+    expect(beforeDeadline.lastCompanionRecoveryMinute).toBe(115);
     const revived=recoverCompanionResources(downed,130);
     expect(revived.companionHp).toBe(30);
     expect(revived.companionMp).toBe(6);
@@ -224,7 +227,10 @@ describe("class-role player companions",()=>{
   it("does not regenerate living companion resources while hunting or socializing",()=>{
     for(const activity of ["hunt","social","explore"] as const){
       const active={...initializeCompanionResources({...base,classId:"mage",activity,stamina:30}),companionHp:20,companionMp:10};
-      expect(recoverCompanionResources(active,600)).toBe(active);
+      const result=recoverCompanionResources(active,600);
+      expect(result.companionHp).toBe(20);
+      expect(result.companionMp).toBe(10);
+      expect(result.lastCompanionRecoveryMinute).toBe(600);
     }
   });
   it("keeps downed companions eligible for scheduled revival regardless of current activity",()=>{
