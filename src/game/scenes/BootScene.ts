@@ -92,6 +92,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
+      this.movePartyMemberToZone("forest");
       saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty);
       this.scene.start("ForestScene");
       return;
