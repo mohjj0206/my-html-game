@@ -18,6 +18,7 @@
 
 ## 離線與持久化
 - 存檔具版本號與欄位驗證；離線結算上限 8 小時。
+- v5 存檔保存玩家目前所在區域與格子座標；重新載入可回到村莊或森林的上次位置，舊版存檔預設回到村莊出生點。
 - 同一時間戳重複登入不會重複推進模擬。
 - Browser localStorage 是目前原型 Adapter；Electron/SQLite 與雲端 Postgres 尚未實作。
 
@@ -27,7 +28,7 @@
 - M3 戰鬥、技能、掉落、任務與存檔。
 - M4 AI 人格、Utility AI、日程、自主狩獵與基礎組隊。
 - M5 AI 記憶、關係、對話與玩家互動。
-- M6 Electron Portable、SQLite、雲端持久化與世界服務。
+- M6 Electron Portable、SQLite、雲端持久化與世界服務；瀏覽器存檔先完成角色位置與區域恢復。
 - M7 整合、效能、安全與端到端驗收。
 - M8 Alpha 部署。
 
