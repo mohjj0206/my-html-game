@@ -1,0 +1,287 @@
+import Phaser from "phaser";
+import { changeCharacterClass, CLASS_LABELS, createCharacter, type Character, type CharacterClass } from "../../core/character/character";
+import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../core/combat/combat";
+import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
+import { grantExperience, rollLoot } from "../../core/progression/progression";
+import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
+import { findPath } from "../../core/world/pathfinding";
+import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
+import { tileToScreen, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WORLD_ORIGIN_X, WORLD_ORIGIN_Y, type TilePoint } from "../../core/world/map";
+
+const keyOf = (p: TilePoint): string => `${p.col},${p.row}`;
+const distance = (a: TilePoint, b: TilePoint): number => Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
+const CLASSES: CharacterClass[] = ["warrior", "mage", "ranger"];
+
+export class ForestScene extends Phaser.Scene {
+  private character!: Character;
+  private playerTile: TilePoint = { ...FOREST_START };
+  private player!: Phaser.GameObjects.Container;
+  private monster!: Phaser.GameObjects.Container;
+  private monsterState!: MonsterState;
+  private monsterId: MonsterId = "slime";
+  private monsterTile: TilePoint = { ...FOREST_SLIME_START };
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private keys!: Record<"W" | "A" | "S" | "D" | "Q" | "ONE" | "C" | "R", Phaser.Input.Keyboard.Key>;
+  private statusText!: Phaser.GameObjects.Text;
+  private monsterText!: Phaser.GameObjects.Text;
+  private logText!: Phaser.GameObjects.Text;
+  private logs: string[] = [];
+  private nextPlayerMoveAt = 0;
+  private nextMonsterTurnAt = 0;
+  private nextAttackAt = 0;
+  private readonly moveInterval = 150;
+  private readonly attackCooldown = 520;
+  private wave = 1;
+
+  constructor() { super("ForestScene"); }
+
+  create(): void {
+    this.character = (this.registry.get("playerCharacter") as Character | undefined) ?? createCharacter("warrior");
+    this.registry.set("playerCharacter", this.character);
+    this.playerTile = { ...FOREST_START };
+    this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
+    this.cameras.main.setBackgroundColor("#17251d");
+    this.drawForest();
+    this.createActors();
+    this.createHud();
+    this.configureInput();
+    this.cameras.main.setBounds(0, 0, 960, 540);
+    this.cameras.main.setZoom(1.12);
+    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+    this.refreshHud();
+  }
+
+  update(time: number): void {
+    if (!this.cursors || !this.keys) return;
+    if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
+      this.registry.set("playerCharacter", this.character);
+      this.scene.start("BootScene");
+      return;
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.C)) this.cycleClass();
+    if (time >= this.nextPlayerMoveAt) {
+      const direction = this.readDirection();
+      if (direction) this.movePlayer(direction, time);
+    }
+    if (time >= this.nextAttackAt && Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.attack(false, time);
+    if (time >= this.nextAttackAt && Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.attack(true, time);
+    if (this.monsterState.hp > 0 && time >= this.nextMonsterTurnAt) this.monsterTurn(time);
+  }
+
+  private configureInput(): void {
+    if (!this.input.keyboard) return;
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.keys = {
+      W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+      Q: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q),
+      ONE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
+      C: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C),
+      R: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R)
+    };
+  }
+
+  private readDirection(): MoveDirection | null {
+    if (this.cursors.up.isDown || this.keys.W.isDown) return "up";
+    if (this.cursors.right.isDown || this.keys.D.isDown) return "right";
+    if (this.cursors.down.isDown || this.keys.S.isDown) return "down";
+    if (this.cursors.left.isDown || this.keys.A.isDown) return "left";
+    return null;
+  }
+
+  private drawForest(): void {
+    const graphics = this.add.graphics().setDepth(-100);
+    const tiles: TilePoint[] = [];
+    FOREST_MAP.forEach((line, row) => {
+      for (let col = 0; col < line.length; col += 1) tiles.push({ col, row });
+    });
+    tiles.sort((a, b) => a.col + a.row - (b.col + b.row) || a.col - b.col);
+    for (const tile of tiles) {
+      const center = tileToScreen(tile);
+      const kind = FOREST_MAP[tile.row][tile.col];
+      const color = kind === "T" ? 0x25402d : kind === "P" ? 0x746448 : 0x36583a;
+      graphics.fillStyle(color + ((tile.col + tile.row) % 2 ? 0x030303 : 0), 1);
+      graphics.lineStyle(1, 0x182c20, 0.6);
+      graphics.beginPath();
+      graphics.moveTo(center.x, center.y - TILE_HALF_HEIGHT);
+      graphics.lineTo(center.x + TILE_HALF_WIDTH, center.y);
+      graphics.lineTo(center.x, center.y + TILE_HALF_HEIGHT);
+      graphics.lineTo(center.x - TILE_HALF_WIDTH, center.y);
+      graphics.closePath();
+      graphics.fillPath();
+      graphics.strokePath();
+      if (kind === "T" && tile.col > 0 && tile.row > 0) this.addForestTree(center.x, center.y - 6).setDepth(center.y + 5);
+    }
+    this.add.text(WORLD_ORIGIN_X - 5, WORLD_ORIGIN_Y + 82, "幽暗森林", {
+      fontFamily: "Georgia, serif", fontSize: "18px", color: "#e3d4a8", stroke: "#17251d", strokeThickness: 4
+    }).setOrigin(0.5).setDepth(900);
+  }
+
+  private addForestTree(x: number, y: number): Phaser.GameObjects.Container {
+    const tree = this.add.container(x, y);
+    tree.add(this.add.ellipse(0, 18, 25, 9, 0x101b14, 0.5));
+    tree.add(this.add.rectangle(0, 8, 7, 20, 0x57432f));
+    tree.add(this.add.triangle(0, -7, 0, -29, -18, 6, 18, 6, 0x1b3425));
+    tree.add(this.add.triangle(0, -19, 0, -43, -14, -8, 14, -8, 0x2b4a30));
+    return tree;
+  }
+
+  private createActors(): void {
+    const playerPoint = tileToScreen(this.playerTile);
+    this.player = this.add.container(playerPoint.x, playerPoint.y - 4);
+    this.player.add(this.add.ellipse(0, 13, 20, 8, 0x101c16, 0.55));
+    this.player.add(this.add.circle(0, 0, 9, 0xe1c16f).setStrokeStyle(2, 0x4b3822));
+    this.player.add(this.add.circle(0, -10, 5, 0xf2d8b4));
+    this.player.add(this.add.triangle(0, 2, -7, -1, 7, -1, 0, 12, 0x547aab));
+    this.player.add(this.add.text(0, -28, this.character.name, { fontSize: "10px", color: "#fff1c8", stroke: "#17251d", strokeThickness: 3 }).setOrigin(0.5));
+    this.player.setDepth(playerPoint.y + 30);
+    this.spawnMonster();
+  }
+
+  private spawnMonster(): void {
+    this.monsterState = createMonster(this.monsterId);
+    this.monsterTile = { ...FOREST_SLIME_START };
+    const point = tileToScreen(this.monsterTile);
+    this.monster = this.add.container(point.x, point.y - 3);
+    this.monster.add(this.add.ellipse(0, 10, 23, 8, 0x101b14, 0.5));
+    if (this.monsterId === "slime") {
+      this.monster.add(this.add.ellipse(0, 0, 20, 15, this.monsterState.color).setStrokeStyle(2, 0x34513a));
+      this.monster.add(this.add.circle(-5, -2, 2, 0x203323));
+      this.monster.add(this.add.circle(5, -2, 2, 0x203323));
+    } else {
+      this.monster.add(this.add.ellipse(0, 0, 23, 15, this.monsterState.color).setStrokeStyle(2, 0x3c3934));
+      this.monster.add(this.add.triangle(-7, -9, 0, -9, -6, -21, 2, -12, 0x77776d));
+      this.monster.add(this.add.triangle(7, -9, 0, -9, 6, -21, -2, -12, 0x77776d));
+      this.monster.add(this.add.circle(-5, -2, 2, 0x9b4236));
+      this.monster.add(this.add.circle(5, -2, 2, 0x9b4236));
+    }
+    this.monster.add(this.add.text(0, -25, this.monsterState.name, { fontSize: "10px", color: "#f2d7c5", stroke: "#17251d", strokeThickness: 3 }).setOrigin(0.5));
+    this.monster.setDepth(point.y + 20);
+    this.nextMonsterTurnAt = 0;
+  }
+
+  private createHud(): void {
+    const panel = this.add.graphics().setScrollFactor(0).setDepth(2000);
+    panel.fillStyle(0x14231d, 0.94);
+    panel.fillRoundedRect(12, 12, 350, 94, 8);
+    panel.lineStyle(1, 0xc5a66c, 0.6);
+    panel.strokeRoundedRect(12, 12, 350, 94, 8);
+    this.statusText = this.add.text(25, 22, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#e8e1cd", lineSpacing: 5
+    }).setScrollFactor(0).setDepth(2001);
+    this.monsterText = this.add.text(25, 116, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f1c1a4",
+      backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
+    }).setScrollFactor(0).setDepth(2001);
+    const controls = this.add.text(16, 520, "WASD 移動｜Q 攻擊｜1 職業技能｜C 切換職業｜R 返回晨曦村", {
+      fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f2dfb5",
+      backgroundColor: "#14231dcc", padding: { x: 8, y: 6 }
+    }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+    this.logText = this.add.text(16, 430, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#e5e3d8",
+      backgroundColor: "#14231de8", padding: { x: 9, y: 8 }, lineSpacing: 4,
+      wordWrap: { width: 520 }
+    }).setScrollFactor(0).setDepth(2001);
+    void controls;
+  }
+
+  private movePlayer(direction: MoveDirection, time: number): void {
+    this.nextPlayerMoveAt = time + this.moveInterval;
+    const target = nextPlayerTile(this.playerTile, direction, isForestWalkable);
+    if (!target || keyOf(target) === keyOf(this.monsterTile)) return;
+    this.playerTile = target;
+    const point = tileToScreen(target);
+    this.tweens.add({ targets: this.player, x: point.x, y: point.y - 4, duration: 110, ease: "Sine.Out", onStart: () => this.player.setDepth(point.y + 30) });
+  }
+
+  private attack(useSkill: boolean, time: number): void {
+    if (this.monsterState.hp <= 0) return;
+    if (distance(this.playerTile, this.monsterTile) > 2) {
+      this.addLog("敵人還在攻擊範圍之外，靠近一些。");
+      return;
+    }
+    const skillId = useSkill ? skillForClass(this.character.classId) : undefined;
+    const result = playerAttack(this.character, this.monsterState, skillId);
+    this.character = result.character;
+    this.monsterState = result.monster;
+    this.addLog(result.message);
+    this.nextAttackAt = time + this.attackCooldown;
+    if (result.defeated) this.resolveVictory();
+    this.refreshHud();
+  }
+
+  private monsterTurn(time: number): void {
+    this.nextMonsterTurnAt = time + 1450;
+    if (distance(this.playerTile, this.monsterTile) <= 2) {
+      const result = monsterAttack(this.character, this.monsterState);
+      this.character = result.character;
+      this.addLog(result.message);
+      if (this.character.hp <= 0) {
+        this.character = { ...this.character, hp: Math.max(1, Math.floor(this.character.maxHp * 0.5)), mp: Math.max(0, Math.floor(this.character.maxMp * 0.5)) };
+        this.playerTile = { ...FOREST_START };
+        const point = tileToScreen(this.playerTile);
+        this.player.setPosition(point.x, point.y - 4);
+        this.addLog("你在森林邊緣甦醒，失去意識前的戰鬥已結束。");
+      }
+    } else {
+      const path = findPath(this.monsterTile, this.playerTile, isForestWalkable);
+      if (path.length > 0) {
+        const next = path[0];
+        this.monsterTile = { ...next };
+        const point = tileToScreen(next);
+        this.tweens.add({ targets: this.monster, x: point.x, y: point.y - 3, duration: 400, ease: "Sine.InOut", onStart: () => this.monster.setDepth(point.y + 20) });
+      }
+    }
+    this.refreshHud();
+  }
+
+  private resolveVictory(): void {
+    const reward = grantExperience(this.character, this.monsterState.xpReward);
+    this.character = reward.character;
+    const loot = rollLoot(this.monsterState);
+    this.character.gold += loot.gold;
+    if (loot.item) this.character.inventory = [...this.character.inventory, loot.item];
+    this.addLog(`擊敗${this.monsterState.name}！獲得 ${this.monsterState.xpReward} EXP、${loot.gold} 金幣。`);
+    if (loot.item) this.addLog(`拾取物品：${loot.item}。`);
+    if (reward.levelsGained > 0) this.addLog(`升級！目前等級 Lv.${this.character.level}，生命與魔力已恢復。`);
+    this.monster.destroy();
+    this.monsterId = this.monsterId === "slime" ? "wolf" : "slime";
+    this.wave += 1;
+    this.time.delayedCall(700, () => {
+      this.spawnMonster();
+      this.addLog(`第 ${this.wave} 波：新的敵人出現了。`);
+      this.refreshHud();
+    });
+  }
+
+  private cycleClass(): void {
+    const index = CLASSES.indexOf(this.character.classId);
+    const nextClass = CLASSES[(index + 1) % CLASSES.length];
+    this.character = changeCharacterClass(this.character, nextClass);
+    this.addLog(`職業已切換為${CLASS_LABELS[nextClass]}，等級與背包保留。`);
+    this.refreshHud();
+  }
+
+  private addLog(message: string): void {
+    this.logs.push(message);
+    this.logs = this.logs.slice(-5);
+    this.logText?.setText(this.logs.join("\n"));
+  }
+
+  private refreshHud(): void {
+    if (!this.statusText || !this.monsterText) return;
+    this.registry.set("playerCharacter", this.character);
+    const skill = skillForClass(this.character.classId);
+    this.statusText.setText(
+      `${this.character.name}｜${CLASS_LABELS[this.character.classId]}｜Lv.${this.character.level}\n` +
+      `HP ${this.character.hp}/${this.character.maxHp}　MP ${this.character.mp}/${this.character.maxMp}\n` +
+      `EXP ${this.character.xp}/${this.character.xpToNext}　金幣 ${this.character.gold}\n` +
+      `技能：${skillLabel(skill)}`
+    );
+    this.monsterText.setText(this.monsterState.hp > 0
+      ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`
+      : "敵人已被擊敗，正在尋找下一個目標……");
+  }
+}

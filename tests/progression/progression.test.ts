@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { createCharacter } from "../../src/core/character/character";
+import { createMonster } from "../../src/core/combat/monsters";
+import { grantExperience, rollLoot } from "../../src/core/progression/progression";
+
+describe("character progression and rewards", () => {
+  it("levels up and increases attributes when the threshold is reached", () => {
+    const character = createCharacter("warrior");
+    const result = grantExperience(character, 100);
+    expect(result.levelsGained).toBe(1);
+    expect(result.character.level).toBe(2);
+    expect(result.character.maxHp).toBe(142);
+    expect(result.character.hp).toBe(142);
+    expect(result.character.xpToNext).toBe(200);
+  });
+
+  it("supports gaining multiple levels from one reward", () => {
+    const result = grantExperience(createCharacter(), 300);
+    expect(result.character.level).toBe(3);
+    expect(result.levelsGained).toBe(2);
+  });
+
+  it("rolls bounded deterministic gold and item drops", () => {
+    const monster = createMonster("slime");
+    const values = [0.99, 0.1];
+    let index = 0;
+    const reward = rollLoot(monster, () => values[index++]);
+    expect(reward.gold).toBe(7);
+    expect(reward.item).toBe("黏液核心");
+  });
+});

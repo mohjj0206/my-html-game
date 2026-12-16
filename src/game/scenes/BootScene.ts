@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { createCharacter } from "../../core/character/character";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
@@ -25,6 +26,7 @@ export class BootScene extends Phaser.Scene {
   private keys!: Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key>;
   private interactKey!: Phaser.Input.Keyboard.Key;
   private escapeKey!: Phaser.Input.Keyboard.Key;
+  private forestKey!: Phaser.Input.Keyboard.Key;
   private residents: ResidentActor[] = [];
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
@@ -37,6 +39,7 @@ export class BootScene extends Phaser.Scene {
   constructor() { super("BootScene"); }
 
   create(): void {
+    if (!this.registry.get("playerCharacter")) this.registry.set("playerCharacter", createCharacter("warrior"));
     this.cameras.main.setBackgroundColor("#182820");
     this.drawWorld();
     this.createResidents();
@@ -58,6 +61,10 @@ export class BootScene extends Phaser.Scene {
       return;
     }
 
+    if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
+      this.scene.start("ForestScene");
+      return;
+    }
     this.updatePrompt();
     if (Phaser.Input.Keyboard.JustDown(this.interactKey)) this.interactWithNearestResident();
     if (time >= this.nextPlayerMoveAt) {
@@ -78,6 +85,7 @@ export class BootScene extends Phaser.Scene {
     };
     this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+    this.forestKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
   }
 
   private readDirection(): MoveDirection | null {
@@ -177,11 +185,11 @@ export class BootScene extends Phaser.Scene {
     this.add.text(27, 47, "Lv.1 冒險者　HP 100 / 100", {
       fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#c4d1c4"
     }).setScrollFactor(0).setDepth(2001);
-    this.add.text(27, 66, "WASD / 方向鍵移動　E 交談", {
+    this.add.text(27, 66, "WASD 移動　E 交談　F 前往幽暗森林", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
     }).setScrollFactor(0).setDepth(2001);
 
-    this.promptText = this.add.text(16, 520, "村民正在過著自己的日常……", {
+    this.promptText = this.add.text(16, 520, "村民正在過著自己的日常……　按 F 前往幽暗森林", {
       fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
       backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
