@@ -20,6 +20,18 @@ describe("autonomous adventurer simulation",()=>{
   const agent={...createAiWorld(0).agents.find(item=>item.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:15,companionMp:55};
   expect(chooseAgentActivity(agent,10*60).activity).toBe("rest");
  });
+ it("keeps an unconscious companion resting and out of a party until revival",()=>{
+  const world=createAiWorld(0);
+  const downed={...world.agents.find(item=>item.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,state:"working" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},lastActionAt:480,companionHp:0,companionMp:0,companionDownUntilMinute:510};
+  expect(chooseAgentActivity(downed,481).activity).toBe("rest");
+  const next=stepAiWorld({...world,worldMinute:480,agents:world.agents.map(agent=>agent.id===downed.id?downed:agent)},1);
+  const updated=next.agents.find(agent=>agent.id===downed.id)!;
+  expect(updated.activity).toBe("rest");
+  expect(updated.state).toBe("resting");
+  expect(updated.partyId).toBeNull();
+  expect(updated.tile).toEqual(downed.tile);
+  expect(updated.companionHp).toBe(0);
+ });
  it("prioritizes rest when a mage companion has depleted mana",()=>{
   const agent={...createAiWorld(0).agents.find(item=>item.id==="celeste")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:76,companionMp:0};
   expect(chooseAgentActivity(agent,10*60).activity).toBe("rest");
