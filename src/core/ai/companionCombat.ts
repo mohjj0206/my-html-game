@@ -44,7 +44,8 @@ export interface CompanionGuardResult {agent:Agent;player:Character;prevented:nu
 /** Warriors intercept part of an adjacent monster hit using their own persistent HP. */
 export function resolveCompanionGuard(source:Agent,player:Character,incomingDamage:number,companionTile:TilePoint,playerTile:TilePoint):CompanionGuardResult {
   const agent=initializeCompanionResources(source);
-  if(agent.classId!=="warrior"||agent.companionHp!<=0||agent.stamina<1||distance(companionTile,playerTile)>2||incomingDamage<=0)return {agent,player,prevented:0,message:null};
+  if(incomingDamage<=0)return {agent,player,prevented:0,message:null};
+  if(agent.classId!=="warrior"||agent.companionHp!<=0||agent.stamina<1||distance(companionTile,playerTile)>2)return {agent,player:{...player,hp:Math.max(0,player.hp-incomingDamage)},prevented:0,message:null};
   const prevented=Math.min(Math.ceil(incomingDamage*0.4),agent.companionHp!);
   if(prevented<=0)return {agent,player,prevented:0,message:null};
   const remaining=Math.max(0,incomingDamage-prevented);
