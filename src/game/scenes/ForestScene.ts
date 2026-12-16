@@ -100,12 +100,7 @@ export class ForestScene extends Phaser.Scene {
     this.updateWeather();
     this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
-      this.registry.set("playerCharacter", this.character);
-      this.movePartyMemberToZone("village");
-      const villageLocation={zone:"village" as const,tile:{col:10,row:8}};
-      this.registry.set("playerLocation",villageLocation);
-      saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, villageLocation);
-      this.scene.start("BootScene");
+      this.returnToVillage();
       return;
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.M)) this.togglePartyWindow();
@@ -267,6 +262,28 @@ export class ForestScene extends Phaser.Scene {
       wordWrap: { width: 520 }
     }).setScrollFactor(0).setDepth(2001);
     void controls;
+
+    const makeActionButton = (x: number, label: string, action: () => void, fill: string): void => {
+      const button = this.add.text(x, 510, label, {
+        fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#fff0c8",
+        backgroundColor: fill, padding: { x: 10, y: 9 }
+      }).setOrigin(1, 1).setScrollFactor(0).setDepth(2100).setInteractive({ useHandCursor: true });
+      button.on("pointerdown", action);
+      button.on("pointerover", () => button.setStyle({ backgroundColor: "#9a7040" }));
+      button.on("pointerout", () => button.setStyle({ backgroundColor: fill }));
+    };
+    makeActionButton(690, "普通攻擊 Q", () => this.attack(false, this.time.now), "#75542ddd");
+    makeActionButton(818, "職業技能 1", () => this.attack(true, this.time.now), "#4d6585dd");
+    makeActionButton(944, "返回村莊 R", () => this.returnToVillage(), "#365b43dd");
+  }
+
+  private returnToVillage(): void {
+    this.registry.set("playerCharacter", this.character);
+    this.movePartyMemberToZone("village");
+    const villageLocation = { zone: "village" as const, tile: { col: 10, row: 8 } };
+    this.registry.set("playerLocation", villageLocation);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, villageLocation);
+    this.scene.start("BootScene");
   }
 
   private createAiPanel(): void {

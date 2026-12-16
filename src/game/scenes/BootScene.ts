@@ -45,6 +45,7 @@ export class BootScene extends Phaser.Scene {
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
+  private questTracker!: Phaser.GameObjects.Text;
   private dialogueOpen = false;
   private dialogueAgentId: string | null = null;
   private nextPlayerMoveAt = 0;
@@ -111,11 +112,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
-      this.movePartyMemberToZone("forest");
-      const forestLocation={zone:"forest" as const,tile:{...FOREST_START}};
-      this.registry.set("playerLocation",forestLocation);
-      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, forestLocation);
-      this.scene.start("ForestScene");
+      this.enterForest();
       return;
     }
     this.updatePrompt();
@@ -126,6 +123,25 @@ export class BootScene extends Phaser.Scene {
     }
     this.updateResidents(time);
     this.updateAiWorld(time);
+  }
+
+  private refreshQuestTracker(): void {
+    if (!this.questTracker || !this.questJournal) return;
+    const progress = this.questJournal.forestPatrol;
+    const objective = progress.status === "available"
+      ? "① 找到藥草師莉亞，按 E 接取委託。\n② 接取後前往幽暗森林。"
+      : progress.status === "active"
+        ? "擊敗森林怪物：" + progress.defeats + "/3\n完成後自動獲得 60 EXP、30 金幣。"
+        : "委託已完成！村莊邊境暫時安全。";
+    this.questTracker.setText("冒險目標｜森林邊境清剿\n" + objective);
+  }
+
+  private enterForest(): void {
+    this.movePartyMemberToZone("forest");
+    const forestLocation = { zone: "forest" as const, tile: { ...FOREST_START } };
+    this.registry.set("playerLocation", forestLocation);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, forestLocation);
+    this.scene.start("ForestScene");
   }
 
   private configureInput(): void {
@@ -249,10 +265,29 @@ export class BootScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
     }).setScrollFactor(0).setDepth(2001);
 
-    this.promptText = this.add.text(16, 520, "與莉亞交談接取森林委託｜F 前往幽暗森林", {
-      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
-      backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
+    this.promptText = this.add.text(16, 520, "先找莉亞接取委託｜靠近居民後按 E 交談", {
+      fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#fff0c8",
+      backgroundColor: "#14231df2", padding: { x: 11, y: 8 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+
+    const trackerBackground = this.add.graphics().setScrollFactor(0).setDepth(2000);
+    trackerBackground.fillStyle(0x14231d, 0.94);
+    trackerBackground.fillRoundedRect(680, 160, 264, 112, 9);
+    trackerBackground.lineStyle(1, 0xc5a66c, 0.65);
+    trackerBackground.strokeRoundedRect(680, 160, 264, 112, 9);
+    this.questTracker = this.add.text(695, 174, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f0e6cc",
+      lineSpacing: 6, wordWrap: { width: 234 }
+    }).setScrollFactor(0).setDepth(2001);
+    this.refreshQuestTracker();
+
+    const forestButton = this.add.text(944, 510, "進入幽暗森林  F  →", {
+      fontFamily: "Arial, sans-serif", fontSize: "13px", color: "#fff0c8",
+      backgroundColor: "#75542ddd", padding: { x: 14, y: 10 }
+    }).setOrigin(1, 1).setScrollFactor(0).setDepth(2100).setInteractive({ useHandCursor: true });
+    forestButton.on("pointerdown", () => this.enterForest());
+    forestButton.on("pointerover", () => forestButton.setStyle({ backgroundColor: "#9a7040" }));
+    forestButton.on("pointerout", () => forestButton.setStyle({ backgroundColor: "#75542ddd" }));
   }
 
   private createAiPanel(): void {
@@ -424,6 +459,7 @@ export class BootScene extends Phaser.Scene {
     if (resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available") {
       this.questJournal = acceptForestPatrol(this.questJournal);
       this.registry.set("questJournal", this.questJournal);
+      this.refreshQuestTracker();
       const character = this.registry.get("playerCharacter");
       saveBrowserGame(character, this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
       this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
