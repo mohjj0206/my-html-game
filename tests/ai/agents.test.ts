@@ -32,6 +32,18 @@ describe("autonomous adventurer simulation",()=>{
   expect(updated.tile).toEqual(downed.tile);
   expect(updated.companionHp).toBe(0);
  });
+ it("revives a downed companion at the exact 30-minute deadline between 15-minute resource ticks",()=>{
+  const world=createAiWorld(0);
+  const downed={...world.agents.find(item=>item.id==="aria")!,zone:"forest" as const,activity:"hunt" as const,state:"working" as const,partyId:"hunt-aria-borin",tile:{col:10,row:8},lastActionAt:481,companionHp:0,companionMp:0,companionDownUntilMinute:511};
+  const start={...world,worldMinute:481,agents:world.agents.map(agent=>agent.id===downed.id?downed:agent)};
+  const before=stepAiWorld(start,29).agents.find(agent=>agent.id===downed.id)!;
+  expect(before.companionHp).toBe(0);
+  expect(before.companionDownUntilMinute).toBe(511);
+  const atDeadline=stepAiWorld({...start,worldMinute:510,agents:stepAiWorld(start,29).agents},1).agents.find(agent=>agent.id===downed.id)!;
+  expect(atDeadline.companionHp).toBeGreaterThan(0);
+  expect(atDeadline.companionDownUntilMinute).toBeUndefined();
+  expect(atDeadline.activity).toBe("rest");
+ });
  it("prioritizes rest when a mage companion has depleted mana",()=>{
   const agent={...createAiWorld(0).agents.find(item=>item.id==="celeste")!,zone:"forest" as const,activity:"hunt" as const,stamina:90,companionHp:76,companionMp:0};
   expect(chooseAgentActivity(agent,10*60).activity).toBe("rest");
