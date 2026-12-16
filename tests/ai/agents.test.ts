@@ -25,6 +25,7 @@ describe("autonomous adventurer simulation",()=>{
   expect(next).not.toBe(world);
   expect(world.worldMinute).toBe(480);
   expect(next.agents.some(a=>a.lastActionAt>0)).toBe(true);
+  expect(next.agents.some(a=>a.tile.col!==world.agents.find(old=>old.id===a.id)!.tile.col||a.tile.row!==world.agents.find(old=>old.id===a.id)!.tile.row)).toBe(true);
   expect(isValidAiWorld(next)).toBe(true);
  });
  it("caps offline settlement at eight hours and is idempotent on a second login",()=>{

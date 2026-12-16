@@ -33,10 +33,14 @@ describe("AI autonomous adventures",()=>{
     expect(first.find(a=>a.id==="celeste")?.partyId).toBeNull();
   });
 
-  it("accumulates combat rewards through world ticks and preserves old-save-compatible fields",()=>{
+  it("accumulates combat rewards through a scheduled world tick",()=>{
     const world=createAiWorld(0);
-    const next=stepAiWorld(world,60);
-    expect(next.agents.every(a=>Number.isInteger(a.adventureWins??0))).toBe(true);
-    expect(next.agents.some(a=>(a.adventureXp??0)>0)).toBe(true);
-  });
+    const hunter=world.agents.find(agent=>agent.classId==="warrior")!;
+    const hunting={...world,agents:world.agents.map(agent=>agent.id===hunter.id?{...agent,zone:"forest" as const,tile:{col:10,row:8},activity:"hunt" as const,lastActionAt:480}:agent)};
+    const next=stepAiWorld(hunting,1);
+    const result=next.agents.find(agent=>agent.id===hunter.id)!;
+    expect(result.lastHuntMinute).toBe(481);
+    expect(result.adventureXp).toBeGreaterThan(0);
+    expect(result.adventureWins).toBe(1);
+  });;
 });
