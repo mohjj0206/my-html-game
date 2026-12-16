@@ -4,7 +4,7 @@ import { monsterAttack, playerAttack, skillForClass, skillLabel } from "../../co
 import { createMonster, type MonsterId, type MonsterState } from "../../core/combat/monsters";
 import { grantExperience, rollLoot } from "../../core/progression/progression";
 import { equipItem, useConsumable } from "../../core/inventory/items";
-import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
+import { createQuestJournal, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
 import type { PlayerLocation } from "../../core/save/save";
 import { AI_AGENT_DEFINITIONS, advanceAiWorldByElapsedTime, agentActivityLabel, createAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
@@ -17,6 +17,7 @@ import { getPartyMemberStatuses, nextPartyCombatTactic, selectMostInjuredPartyMe
 import { nextPlayerTile, type MoveDirection } from "../../core/player/movement";
 import { findPath } from "../../core/world/pathfinding";
 import { FOREST_MAP, FOREST_SLIME_START, FOREST_START, isForestWalkable } from "../../core/world/forest";
+import { chooseForestEncounterSpawn, forestMonsterForWave, scaleMonsterForWave } from "../../core/world/encounters";
 import { getWorldAtmosphere } from "../../core/world/atmosphere";
 import { getWorldWeather } from "../../core/world/weather";
 import { tileToScreen, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WORLD_ORIGIN_X, WORLD_ORIGIN_Y, type TilePoint } from "../../core/world/map";
@@ -30,6 +31,7 @@ export class ForestScene extends Phaser.Scene {
   private playerTile: TilePoint = { ...FOREST_START };
   private player!: Phaser.GameObjects.Container;
   private monster!: Phaser.GameObjects.Container;
+  private monsterHpBar!: Phaser.GameObjects.Rectangle;
   private monsterState!: MonsterState;
   private monsterId: MonsterId = "slime";
   private monsterTile: TilePoint = { ...FOREST_SLIME_START };
@@ -50,7 +52,7 @@ export class ForestScene extends Phaser.Scene {
   private readonly attackCooldown = 520;
   private wave = 1;
   private monsterTurnCount = 0;
-  private readonly monsterHome: TilePoint = { ...FOREST_SLIME_START };
+  private monsterHome: TilePoint = { ...FOREST_SLIME_START };
   private aiWorld!: AiWorldState;
   private playerParty: PlayerPartyState | null = null;
   private selectedPartyMemberId: string | null = null;
@@ -100,12 +102,7 @@ export class ForestScene extends Phaser.Scene {
     this.updateWeather();
     this.updateAiWorld(time);
     if (Phaser.Input.Keyboard.JustDown(this.keys.R)) {
-      this.registry.set("playerCharacter", this.character);
-      this.movePartyMemberToZone("village");
-      const villageLocation={zone:"village" as const,tile:{col:10,row:8}};
-      this.registry.set("playerLocation",villageLocation);
-      saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, villageLocation);
-      this.scene.start("BootScene");
+      this.returnToVillage();
       return;
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.M)) this.togglePartyWindow();
@@ -212,12 +209,23 @@ export class ForestScene extends Phaser.Scene {
   }
 
   private spawnMonster(): void {
-    this.monsterState = createMonster(this.monsterId);
+    this.monsterId = forestMonsterForWave(this.wave);
+    const occupied = this.aiWorld.agents
+      .filter(agent => agent.zone === "forest" && (agent.companionHp ?? 1) > 0)
+      .map(agent => agent.tile);
+    this.monsterHome = chooseForestEncounterSpawn(this.playerTile, occupied);
     this.monsterTile = { ...this.monsterHome };
+    this.monsterState = scaleMonsterForWave(createMonster(this.monsterId), this.wave);
     this.monsterTurnCount = 0;
     const point = tileToScreen(this.monsterTile);
     this.monster = this.add.container(point.x, point.y - 3);
     this.monster.add(this.add.ellipse(0, 10, 23, 8, 0x101b14, 0.5));
+    if (this.monsterState.elite) {
+      const aura = this.add.ellipse(0, 0, 38, 29, 0xe4b85e, 0.12).setStrokeStyle(2, 0xf3d17c, 0.9);
+      this.monster.add(aura);
+      this.tweens.add({ targets: aura, alpha: 0.35, scale: 1.18, duration: 720, yoyo: true, repeat: -1 });
+      this.addLog(`第 ${this.wave} 波：菁英敵人現身！擊敗牠可取得精英徽記。`);
+    }
     if (this.monsterId === "slime") {
       this.monster.add(this.add.ellipse(0, 0, 20, 15, this.monsterState.color).setStrokeStyle(2, 0x34513a));
       this.monster.add(this.add.circle(-5, -2, 2, 0x203323));
@@ -230,6 +238,10 @@ export class ForestScene extends Phaser.Scene {
       this.monster.add(this.add.circle(5, -2, 2, 0x9b4236));
     }
     this.monster.add(this.add.text(0, -25, this.monsterState.name, { fontSize: "10px", color: "#f2d7c5", stroke: "#17251d", strokeThickness: 3 }).setOrigin(0.5));
+    this.monster.add(this.add.rectangle(0, -36, 48, 7, 0x17251d, 0.95));
+    this.monsterHpBar = this.add.rectangle(-21, -36, 42, 3, 0xe56b5f).setOrigin(0, 0.5);
+    this.monster.add(this.monsterHpBar);
+    this.updateMonsterHpBar();
     this.monster.setDepth(point.y + 20);
     this.nextMonsterTurnAt = 0;
   }
@@ -267,6 +279,28 @@ export class ForestScene extends Phaser.Scene {
       wordWrap: { width: 520 }
     }).setScrollFactor(0).setDepth(2001);
     void controls;
+
+    const makeActionButton = (x: number, label: string, action: () => void, fill: string): void => {
+      const button = this.add.text(x, 510, label, {
+        fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#fff0c8",
+        backgroundColor: fill, padding: { x: 10, y: 9 }
+      }).setOrigin(1, 1).setScrollFactor(0).setDepth(2100).setInteractive({ useHandCursor: true });
+      button.on("pointerdown", action);
+      button.on("pointerover", () => button.setStyle({ backgroundColor: "#9a7040" }));
+      button.on("pointerout", () => button.setStyle({ backgroundColor: fill }));
+    };
+    makeActionButton(690, "普通攻擊 Q", () => this.attack(false, this.time.now), "#75542ddd");
+    makeActionButton(818, "職業技能 1", () => this.attack(true, this.time.now), "#4d6585dd");
+    makeActionButton(944, "返回村莊 R", () => this.returnToVillage(), "#365b43dd");
+  }
+
+  private returnToVillage(): void {
+    this.registry.set("playerCharacter", this.character);
+    this.movePartyMemberToZone("village");
+    const villageLocation = { zone: "village" as const, tile: { col: 10, row: 8 } };
+    this.registry.set("playerLocation", villageLocation);
+    saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, villageLocation);
+    this.scene.start("BootScene");
   }
 
   private createAiPanel(): void {
@@ -474,7 +508,7 @@ export class ForestScene extends Phaser.Scene {
   }
 
   private attack(useSkill: boolean, time: number): void {
-    if (this.monsterState.hp <= 0) return;
+    if (time < this.nextAttackAt || this.monsterState.hp <= 0) return;
     if (distance(this.playerTile, this.monsterTile) > 2) {
       this.addLog("敵人還在攻擊範圍之外，靠近一些。");
       return;
@@ -483,6 +517,7 @@ export class ForestScene extends Phaser.Scene {
     const result = playerAttack(this.character, this.monsterState, skillId);
     this.character = result.character;
     this.monsterState = result.monster;
+    this.updateMonsterHpBar();
     this.addLog(result.message);
     this.showCombatImpact(this.monster, result.damage);
     const companions=this.playerParty?orderCompanionsForAction(this.aiWorld.agents.filter(agent=>this.playerParty?.memberIds.includes(agent.id)&&agent.zone==="forest"),this.character.hp/this.character.maxHp):[];
@@ -541,6 +576,13 @@ export class ForestScene extends Phaser.Scene {
     this.refreshHud();
   }
 
+  private updateMonsterHpBar(): void {
+    if (!this.monsterHpBar || !this.monsterState) return;
+    const ratio = Math.max(0, Math.min(1, this.monsterState.hp / this.monsterState.maxHp));
+    this.monsterHpBar.setDisplaySize(42 * ratio, 3);
+    this.monsterHpBar.setVisible(ratio > 0);
+  }
+
   private showCombatImpact(target:Phaser.GameObjects.Container,damage:number):void {
     target.setAlpha(0.62); this.time.delayedCall(110,()=>target.setAlpha(1));
     const label=this.add.text(target.x,target.y-34,"-"+damage,{fontFamily:"Arial, sans-serif",fontSize:"15px",color:"#ffe7a8",stroke:"#2a1c18",strokeThickness:3}).setOrigin(0.5).setDepth(2500);
@@ -573,7 +615,6 @@ export class ForestScene extends Phaser.Scene {
     if (loot.item) this.addLog(`拾取物品：${loot.item}。`);
     if (reward.levelsGained > 0) this.addLog(`升級！目前等級 Lv.${this.character.level}，生命與魔力已恢復。`);
     this.monster.destroy();
-    this.monsterId = this.monsterId === "slime" ? "wolf" : "slime";
     this.wave += 1;
     this.time.delayedCall(700, () => {
       this.spawnMonster();
@@ -781,7 +822,11 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("playerCharacter", this.character);
     this.registry.set("questJournal", this.questJournal);
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, {zone:"forest",tile:{...this.playerTile}});
-    this.questText?.setText(`村莊委託\n${questStatusText(this.questJournal)}`);
+    const quest = this.questJournal.forestPatrol;
+    const questProgress = quest.status === "active"
+      ? `清剿進度：${quest.defeats}/3\n完成獎勵：60 EXP、30 金幣`
+      : quest.status === "completed" ? "委託已完成，獎勵已領取。" : "尚未接取，返回晨曦村找莉亞。";
+    this.questText?.setText(`冒險委託｜森林邊境清剿\n${questProgress}`);
     const skill = skillForClass(this.character.classId);
     const partyStatuses=getPartyMemberStatuses(this.aiWorld.agents,this.playerParty);
     const companions=partyStatuses.map(status=>status.agent);
@@ -798,8 +843,9 @@ export class ForestScene extends Phaser.Scene {
     this.inventoryText.setText(
       `背包（${this.character.inventory.length}）\n${this.character.inventory.length ? this.character.inventory.map((item, index) => `${index + 1}. ${item}`).join("\n") : "目前沒有物品"}\n\n玩家裝備\n武器：${weapon}\n護甲：${armor}\n\n隊友：${companions.find(agent=>agent.id===this.selectedPartyMemberId)?.name??companions[0]?.name??"未選擇"}\nB 切換隊友｜H 選最傷隊友｜M 管理隊伍｜G 交付裝備｜V 個人戰術｜T 全隊戰術｜X 離隊｜E 自己裝備｜P 使用藥水`
     );
+    const targetDistance = distance(this.playerTile, this.monsterTile);
     this.monsterText.setText(this.monsterState.hp > 0
-      ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　｜　波次 ${this.wave}`
+      ? `目標：${this.monsterState.name}　HP ${this.monsterState.hp}/${this.monsterState.maxHp}　波次 ${this.wave}\n距離：${targetDistance} 格　${targetDistance <= 2 ? "已進入攻擊範圍" : "請靠近至 2 格內"}`
       : "敵人已被擊敗，正在尋找下一個目標……");
   }
 }

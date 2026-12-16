@@ -44,7 +44,9 @@ export class BootScene extends Phaser.Scene {
   private nextAiTickAt = 0;
   private dialoguePanel!: Phaser.GameObjects.Container;
   private dialogueText!: Phaser.GameObjects.Text;
+  private dialogueChoiceButtons: Phaser.GameObjects.Text[] = [];
   private promptText!: Phaser.GameObjects.Text;
+  private questTracker!: Phaser.GameObjects.Text;
   private dialogueOpen = false;
   private dialogueAgentId: string | null = null;
   private nextPlayerMoveAt = 0;
@@ -111,11 +113,7 @@ export class BootScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.forestKey)) {
-      this.movePartyMemberToZone("forest");
-      const forestLocation={zone:"forest" as const,tile:{...FOREST_START}};
-      this.registry.set("playerLocation",forestLocation);
-      saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, forestLocation);
-      this.scene.start("ForestScene");
+      this.enterForest();
       return;
     }
     this.updatePrompt();
@@ -126,6 +124,25 @@ export class BootScene extends Phaser.Scene {
     }
     this.updateResidents(time);
     this.updateAiWorld(time);
+  }
+
+  private refreshQuestTracker(): void {
+    if (!this.questTracker || !this.questJournal) return;
+    const progress = this.questJournal.forestPatrol;
+    const objective = progress.status === "available"
+      ? "① 找到藥草師莉亞，按 E 接取委託。\n② 接取後前往幽暗森林。"
+      : progress.status === "active"
+        ? "擊敗森林怪物：" + progress.defeats + "/3\n完成後自動獲得 60 EXP、30 金幣。"
+        : "委託已完成！村莊邊境暫時安全。";
+    this.questTracker.setText("冒險目標｜森林邊境清剿\n" + objective);
+  }
+
+  private enterForest(): void {
+    this.movePartyMemberToZone("forest");
+    const forestLocation = { zone: "forest" as const, tile: { ...FOREST_START } };
+    this.registry.set("playerLocation", forestLocation);
+    saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, forestLocation);
+    this.scene.start("ForestScene");
   }
 
   private configureInput(): void {
@@ -214,6 +231,12 @@ export class BootScene extends Phaser.Scene {
         fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#f1e7d0",
         stroke: "#1a2b20", strokeThickness: 3
       }).setOrigin(0.5));
+      const interactionMarker = this.add.text(12, -32, "E", {
+        fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#fff4c9",
+        backgroundColor: "#78572c", padding: { x: 4, y: 2 }, stroke: "#1a2b20", strokeThickness: 2
+      }).setOrigin(0.5).setVisible(false);
+      sprite.add(interactionMarker);
+      sprite.setData("interactionMarker", interactionMarker);
       sprite.setDepth(point.y + 20);
       return { definition, tile: { ...definition.start }, routeIndex: 0, nextMoveAt: 0, sprite };
     });
@@ -249,10 +272,29 @@ export class BootScene extends Phaser.Scene {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
     }).setScrollFactor(0).setDepth(2001);
 
-    this.promptText = this.add.text(16, 520, "與莉亞交談接取森林委託｜F 前往幽暗森林", {
-      fontFamily: "Arial, sans-serif", fontSize: "11px", color: "#f2dfb5",
-      backgroundColor: "#14231dcc", padding: { x: 9, y: 6 }
+    this.promptText = this.add.text(16, 520, "先找莉亞接取委託｜靠近居民後按 E 交談", {
+      fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#fff0c8",
+      backgroundColor: "#14231df2", padding: { x: 11, y: 8 }
     }).setOrigin(0, 1).setScrollFactor(0).setDepth(2001);
+
+    const trackerBackground = this.add.graphics().setScrollFactor(0).setDepth(2000);
+    trackerBackground.fillStyle(0x14231d, 0.94);
+    trackerBackground.fillRoundedRect(14, 104, 286, 112, 9);
+    trackerBackground.lineStyle(1, 0xc5a66c, 0.65);
+    trackerBackground.strokeRoundedRect(14, 104, 286, 112, 9);
+    this.questTracker = this.add.text(29, 118, "", {
+      fontFamily: "Arial, sans-serif", fontSize: "12px", color: "#f0e6cc",
+      lineSpacing: 6, wordWrap: { width: 256 }
+    }).setScrollFactor(0).setDepth(2001);
+    this.refreshQuestTracker();
+
+    const forestButton = this.add.text(944, 510, "進入幽暗森林  F  →", {
+      fontFamily: "Arial, sans-serif", fontSize: "13px", color: "#fff0c8",
+      backgroundColor: "#75542ddd", padding: { x: 14, y: 10 }
+    }).setOrigin(1, 1).setScrollFactor(0).setDepth(2100).setInteractive({ useHandCursor: true });
+    forestButton.on("pointerdown", () => this.enterForest());
+    forestButton.on("pointerover", () => forestButton.setStyle({ backgroundColor: "#9a7040" }));
+    forestButton.on("pointerout", () => forestButton.setStyle({ backgroundColor: "#75542ddd" }));
   }
 
   private createAiPanel(): void {
@@ -367,13 +409,13 @@ export class BootScene extends Phaser.Scene {
   }
 
   private createDialoguePanel(): void {
-    this.dialoguePanel = this.add.container(18, 365).setScrollFactor(0).setDepth(3000).setVisible(false);
+    this.dialoguePanel = this.add.container(18, 335).setScrollFactor(0).setDepth(3000).setVisible(false);
     const background = this.add.graphics();
-    background.fillStyle(0x111d19, 0.96);
-    background.fillRoundedRect(0, 0, 460, 145, 10);
+    background.fillStyle(0x111d19, 0.97);
+    background.fillRoundedRect(0, 0, 540, 190, 10);
     background.lineStyle(1, 0xc7aa6d, 0.85);
-    background.strokeRoundedRect(0, 0, 460, 145, 10);
-    const hint = this.add.text(438, 12, "E / ESC 關閉", {
+    background.strokeRoundedRect(0, 0, 540, 190, 10);
+    const hint = this.add.text(518, 12, "E / ESC 關閉", {
       fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#9eb29f"
     }).setOrigin(1, 0);
     const name = this.add.text(18, 14, "", {
@@ -381,9 +423,28 @@ export class BootScene extends Phaser.Scene {
     });
     this.dialogueText = this.add.text(18, 48, "", {
       fontFamily: "Arial, sans-serif", fontSize: "13px", color: "#e4e7dc",
-      lineSpacing: 7, wordWrap: { width: 420 }
+      lineSpacing: 7, wordWrap: { width: 500 }
     });
     this.dialoguePanel.add([background, name, this.dialogueText, hint]);
+    const choices = [
+      { label: "詢問近況", action: () => this.chooseAgentDialogue("ask") },
+      { label: "提供協助", action: () => this.chooseAgentDialogue("help") },
+      { label: "給予稱讚", action: () => this.chooseAgentDialogue("praise") },
+      { label: "出言不遜", action: () => this.chooseAgentDialogue("insult") },
+      { label: "邀請同行", action: () => this.inviteDialogueAgent() },
+      { label: "邀請離隊", action: () => this.dismissDialogueAgent() }
+    ];
+    this.dialogueChoiceButtons = choices.map((choice, index) => {
+      const button = this.add.text(18 + index * 86, 151, choice.label, {
+        fontFamily: "Arial, sans-serif", fontSize: "10px", color: "#fff1cf",
+        backgroundColor: "#49664d", padding: { x: 7, y: 7 }
+      }).setInteractive({ useHandCursor: true }).setVisible(false);
+      button.on("pointerdown", choice.action);
+      button.on("pointerover", () => button.setStyle({ backgroundColor: "#718b5e" }));
+      button.on("pointerout", () => button.setStyle({ backgroundColor: "#49664d" }));
+      this.dialoguePanel.add(button);
+      return button;
+    });
     this.dialoguePanel.setData("nameLabel", name);
   }
 
@@ -408,9 +469,14 @@ export class BootScene extends Phaser.Scene {
   private updatePrompt(): void {
     const resident = this.nearestResident();
     const agent = this.nearestAiAgent();
+    this.residents.forEach(item => {
+      const marker = item.sprite.getData("interactionMarker") as Phaser.GameObjects.Text | undefined;
+      marker?.setVisible(item === resident);
+      if (marker) marker.setText(item.definition.id === "lia" && this.questJournal.forestPatrol.status === "available" ? "!" : "E");
+    });
     this.promptText.setText(resident
       ? resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available"
-        ? "按 E 與莉亞接取森林清剿委託"
+        ? "委託發布者：莉亞！靠近後按 E 接取森林清剿"
         : `按 E 與 ${resident.definition.name}（${resident.definition.role}）交談`
       : agent ? `按 E 與 ${agent.name} 交談（自主居民）` : questStatusText(this.questJournal));
   }
@@ -419,11 +485,13 @@ export class BootScene extends Phaser.Scene {
     const resident = this.nearestResident();
     if (!resident) { this.interactWithNearestAiAgent(); return; }
     this.dialogueAgentId = null;
+    this.dialogueChoiceButtons.forEach(button => button.setVisible(false));
     const nameLabel = this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     nameLabel.setText(`${resident.definition.name} · ${resident.definition.role}`);
     if (resident.definition.id === "lia" && this.questJournal.forestPatrol.status === "available") {
       this.questJournal = acceptForestPatrol(this.questJournal);
       this.registry.set("questJournal", this.questJournal);
+      this.refreshQuestTracker();
       const character = this.registry.get("playerCharacter");
       saveBrowserGame(character, this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
       this.dialogueText.setText(`${resident.definition.greeting}\n\n【委託：${FOREST_PATROL_QUEST.title}】\n${FOREST_PATROL_QUEST.description}\n目標：擊敗 ${FOREST_PATROL_QUEST.targetDefeats} 隻怪物。獎勵：${FOREST_PATROL_QUEST.xpReward} EXP、${FOREST_PATROL_QUEST.goldReward} 金幣。\n\n${questStatusText(this.questJournal)}`);
@@ -441,7 +509,8 @@ export class BootScene extends Phaser.Scene {
     const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     const score=agent.relationships?.player??0;
     nameLabel.setText(`${agent.name} · ${agent.persona} · ${relationshipLabel(score)}`);
-    this.dialogueText.setText(`${buildPlayerGreeting(agent)}\n\n1 詢問近況　2 提供協助　3 給予稱讚　4 出言不遜\n選擇會影響彼此關係、士氣與記憶。\nE / ESC 暫時離開`);
+    this.dialogueText.setText(`${buildPlayerGreeting(agent)}\n\n選擇下方互動，對方會記住你的態度；關係良好時可以邀請同行。`);
+    this.dialogueChoiceButtons.forEach(button => button.setVisible(true));
     this.dialoguePanel.setVisible(true);
     this.dialogueOpen=true;
   }
@@ -455,14 +524,15 @@ export class BootScene extends Phaser.Scene {
     this.registry.set("aiWorld",this.aiWorld);
     const nameLabel=this.dialoguePanel.getData("nameLabel") as Phaser.GameObjects.Text;
     nameLabel.setText(`${agent.name} · ${relationshipLabel(result.relationship)}`);
-    this.dialogueText.setText(`${result.response}\n\n${result.accepted?"彼此關係："+relationshipLabel(result.relationship)+"（"+(result.relationship>=0?"+":"")+(result.relationship-(agent.relationships?.player??0))+"）": "你們剛談過，對方希望稍後再聊。"}\n\nE / ESC 關閉`);
+    this.dialogueText.setText(`${result.response}\n\n${result.accepted?"彼此關係："+relationshipLabel(result.relationship)+"（"+(result.relationship>=0?"+":"")+(result.relationship-(agent.relationships?.player??0))+"）": "你們剛談過，對方希望稍後再聊。"}\n\n你仍可邀請同行或讓隊友離隊。`);
+    this.dialogueChoiceButtons.forEach((button, index) => button.setVisible(index >= 4));
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
-    this.dialogueAgentId=null;
     this.refreshAiPanel();
   }
 
   private closeDialogue(): void {
     this.dialoguePanel.setVisible(false);
+    this.dialogueChoiceButtons.forEach(button => button.setVisible(false));
     this.dialogueOpen = false;
     this.dialogueAgentId = null;
     saveBrowserGame(this.registry.get("playerCharacter"), this.questJournal, this.aiWorld, this.playerParty, {zone:"village",tile:{...this.playerTile}});
