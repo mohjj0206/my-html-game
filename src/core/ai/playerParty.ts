@@ -47,8 +47,8 @@ export function findPlayerCompanionFollowTile(player:PlayerPartyPosition,occupie
   const blocked=new Set(occupied.map(tile=>tile.col+","+tile.row));
   const walkable=player.zone==="forest"?isForestWalkable:isWalkable;
   const candidates:TilePoint[]=[
-    {col:player.tile.col+1,row:player.tile.row},{col:player.tile.col-1,row:player.tile.row},
-    {col:player.tile.col,row:player.tile.row+1},{col:player.tile.col,row:player.tile.row-1}
+    {col:player.tile.col+1,row:player.tile.row+1},{col:player.tile.col-1,row:player.tile.row+1},
+    {col:player.tile.col+1,row:player.tile.row-1},{col:player.tile.col-1,row:player.tile.row-1}
   ];
   return candidates.find(tile=>walkable(tile.col,tile.row)&&!blocked.has(tile.col+","+tile.row))??null;
 }
