@@ -88,6 +88,9 @@ export function recoverCompanionResources(agent:Agent,minute=0):Agent {
     return {...standing,companionHp:revivedHp,companionMp:revivedMp,stamina:clamp(agent.stamina+10,0,100),
       memories:[...(agent.memories??[]),"休整 30 分鐘後恢復意識，生命、魔力與部分體力逐步恢復。"].slice(-12)};
   }
+  // Living companions recover combat resources only while resting; active adventuring
+  // must not grant passive healing or mana regeneration.
+  if(agent.activity!=="rest")return agent;
   return {...agent,companionHp:clamp(hp+2,0,companionMaxHp(agent)),companionMp:clamp(mp+4,0,companionMaxMp(agent)),stamina:clamp(agent.stamina+2,0,100)};
 }
 
