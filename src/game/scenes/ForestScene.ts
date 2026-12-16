@@ -7,7 +7,7 @@ import { equipItem, useConsumable } from "../../core/inventory/items";
 import { createQuestJournal, questStatusText, recordForestMonsterDefeat, type QuestJournal } from "../../core/quests/quests";
 import { saveBrowserGame } from "../../adapters/browserSave";
 import type { PlayerLocation } from "../../core/save/save";
-import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
+import { AI_AGENT_DEFINITIONS, advanceAiWorldByElapsedTime, agentActivityLabel, createAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { decideMonsterBehavior } from "../../core/ai/monsterBrain";
 import { dismissPlayerParty, findPlayerPartyFormationTile, type PlayerPartyState } from "../../core/ai/playerParty";
 import { orderCompanionsForAction, resolveCompanionGuard, resolveCompanionOffense, selectCompanionGuard, cycleCompanionTactic, companionTacticLabel } from "../../core/ai/companionCombat";
@@ -272,9 +272,9 @@ export class ForestScene extends Phaser.Scene {
     this.nextAiTickAt = time + 5000;
     const previous = this.aiWorld;
     const before=this.aiWorld;
-    this.aiWorld = stepAiWorld(this.aiWorld, 1);
+    this.aiWorld = advanceAiWorldByElapsedTime(this.aiWorld,Date.now());
+    if(this.aiWorld===before)return;
     if(this.playerParty){const ids=new Set(this.playerParty.memberIds),companions=before.agents.filter(agent=>ids.has(agent.id));this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>{const companion=companions.find(item=>item.id===agent.id);if(!companion)return agent;const resting=companion.activity==="rest"||(companion.companionHp??1)<=0;return {...agent,zone:"forest" as const,tile:{...companion.tile},activity:resting?"rest" as const:"social" as const,state:resting?"resting" as const:"idle" as const};})};}
-    this.aiWorld.lastSimulatedAt = Date.now();
     this.registry.set("aiWorld", this.aiWorld);
     saveBrowserGame(this.character, this.questJournal, this.aiWorld, this.playerParty, {zone:"forest",tile:{...this.playerTile}});
     this.refreshAiPanel();
