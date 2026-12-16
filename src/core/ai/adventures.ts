@@ -4,6 +4,7 @@ import { simulatePartyCombat } from "./tactics";
 import { playerAttack, monsterAttack, skillForClass } from "../combat/combat";
 import { createMonster, type MonsterId } from "../combat/monsters";
 import { grantExperience, rollLoot } from "../progression/progression";
+import { companionMaxHp, companionMaxMp } from "./companionCombat";
 
 export interface AgentHuntResult {
   agent: Agent;
@@ -120,7 +121,12 @@ export function resolvePartyHunt(first:Agent,second:Agent,monsterId:MonsterId,en
   const teammate=ordered[1-index];
   const bond=(member.agent.relationships?.[teammate.id]??0)+(battle.won?4:-2);
   const memory=`第${encounterId}次共同狩獵：與${teammate.name}${battle.won?"並肩獲勝，默契提升。":"一同撤退，記住這次挫折。"}`;
-  return {...member.agent,stamina:Math.max(0,member.agent.stamina-(battle.won?14:22)),morale:Math.max(0,Math.min(100,member.agent.morale+(battle.won?5:-8))),supplies:Math.max(0,member.agent.supplies-1),completedHunts:member.agent.completedHunts+(battle.won?1:0),adventureWins:(member.agent.adventureWins??0)+(battle.won?1:0),adventureLevel:progression?.character.level??member.character.level,adventureXp:(member.agent.adventureXp??0)+battle.xp,adventureGold:(member.agent.adventureGold??0)+shares[index],adventureLoot:index===0&&loot.item?[...(member.agent.adventureLoot??[]),loot.item].slice(-20):[...(member.agent.adventureLoot??[])],relationships:{...(member.agent.relationships??{}),[teammate.id]:Math.max(-100,Math.min(100,bond))},memories:[...(member.agent.memories??[]),memory].slice(-12),lastHuntSummary:ordered[0].name+"與"+ordered[1].name+(battle.won?"以職業分工擊敗":"遭")+battle.monsterName+(battle.won?"，各得 "+battle.xp+" EXP。":"擊退，隊伍撤退整補。"),lastHuntWon:battle.won,lastHuntEvents:battle.events.slice(-20)};
+  const hasCompanionResources=member.agent.companionHp!==undefined||member.agent.companionMp!==undefined;
+  const companionHp=hasCompanionResources?Math.max(0,Math.min(companionMaxHp(member.agent),Math.round(member.character.hp/member.character.maxHp*companionMaxHp(member.agent)))):undefined;
+  const companionMp=hasCompanionResources?Math.max(0,Math.min(companionMaxMp(member.agent),Math.round(member.character.mp/member.character.maxMp*companionMaxMp(member.agent)))):undefined;
+  const downed=companionHp===0;
+  const encounterMinute=Number(encounterId.split(":")[0]);
+  return {...member.agent,stamina:Math.max(0,member.agent.stamina-(battle.won?14:22)),morale:Math.max(0,Math.min(100,member.agent.morale+(battle.won?5:-8))),supplies:Math.max(0,member.agent.supplies-1),completedHunts:member.agent.completedHunts+(battle.won?1:0),adventureWins:(member.agent.adventureWins??0)+(battle.won?1:0),adventureLevel:progression?.character.level??member.character.level,adventureXp:(member.agent.adventureXp??0)+battle.xp,adventureGold:(member.agent.adventureGold??0)+shares[index],adventureLoot:index===0&&loot.item?[...(member.agent.adventureLoot??[]),loot.item].slice(-20):[...(member.agent.adventureLoot??[])],relationships:{...(member.agent.relationships??{}),[teammate.id]:Math.max(-100,Math.min(100,bond))},memories:[...(member.agent.memories??[]),memory,...(downed?["共同狩獵中體力耗盡，陷入昏迷，等待 30 分鐘休整。"]:[])].slice(-12),lastHuntSummary:ordered[0].name+"與"+ordered[1].name+(battle.won?"以職業分工擊敗":"遭")+battle.monsterName+(battle.won?"，各得 "+battle.xp+" EXP。":"擊退，隊伍撤退整補。"),lastHuntWon:battle.won,lastHuntEvents:battle.events.slice(-20),...(hasCompanionResources?{companionHp,companionMp,...(downed?{companionDownUntilMinute:((Number.isFinite(encounterMinute)?encounterMinute:0)+30)%1440}:{})}:{})};
  });
  return first.id===ordered[0].id?[updated[0],updated[1]]:[updated[1],updated[0]];
 }
