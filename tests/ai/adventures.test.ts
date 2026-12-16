@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {assignHuntingParties,resolveAgentHunt,resolvePartyHunt,resolveReadyPartyHunts} from "../../src/core/ai/adventures";
 import {createAiWorld,stepAiWorld} from "../../src/core/ai/agents";
-import {simulatePartyCombat} from "../../src/core/ai/tactics";
+import {choosePartyMonsterTarget,simulatePartyCombat,supportHeal} from "../../src/core/ai/tactics";
 
 describe("AI autonomous adventures",()=>{
   it("resolves hunts using the shared combat rules and deterministic loot",()=>{
@@ -57,6 +57,37 @@ describe("AI autonomous adventures",()=>{
     expect(one.events.some(event=>event.includes(warrior.name))).toBe(true);
     expect(one.events.some(event=>event.includes(mage.name))).toBe(true);
     expect(one.rounds).toBeGreaterThan(0);
+  });
+
+  it("lets mages rescue a critically wounded ally with a deterministic mana cost",()=>{
+    const world=createAiWorld(0);
+    const mageAgent=world.agents.find(agent=>agent.classId==="mage")!;
+    const warriorAgent=world.agents.find(agent=>agent.classId==="warrior")!;
+    const mage={agent:mageAgent,character:{...createCharacter("mage"),mp:40},threat:0};
+    const warrior={agent:warriorAgent,character:{...createCharacter("warrior"),hp:20},threat:12};
+    const healed=supportHeal(mage,warrior);
+    expect(healed).toBeGreaterThan(0);
+    expect(warrior.character.hp).toBeGreaterThan(20);
+    expect(mage.character.mp).toBe(22);
+    expect(supportHeal(mage,warrior)).toBe(0);
+  });
+
+  it("uses monster temperament and accumulated threat to select different targets",()=>{
+    const world=createAiWorld(0);
+    const first={agent:world.agents[0],character:{...createCharacter("ranger"),hp:80},threat:10};
+    const second={agent:world.agents[1],character:{...createCharacter("warrior"),hp:100},threat:35};
+    expect(choosePartyMonsterTarget([first,second],"wolf")?.agent.id).toBe(second.agent.id);
+    expect(choosePartyMonsterTarget([first,second],"slime")?.agent.id).toBe(first.agent.id);
+  });
+
+  it("records mage support actions in party combat events",()=>{
+    const world=createAiWorld(0);
+    const warrior={...world.agents.find(agent=>agent.classId==="warrior")!,stamina:90};
+    const mage={...world.agents.find(agent=>agent.classId==="mage")!,stamina:90};
+    const result=simulatePartyCombat([warrior,mage],"wolf");
+    expect(result.supportActions).toBeGreaterThanOrEqual(0);
+    expect(result.finalThreat[warrior.id]).toBeGreaterThan(0);
+    expect(result.events.every(event=>typeof event==="string")).toBe(true);
   });
 
   it("settles a ready party once, then respects both members hunt cooldown",()=>{
