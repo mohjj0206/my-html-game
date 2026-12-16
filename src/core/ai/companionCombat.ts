@@ -10,6 +10,15 @@ const baseHp=(classId:Agent["classId"])=>classId==="warrior"?120:classId==="mage
 const baseMp=(classId:Agent["classId"])=>classId==="mage"?90:classId==="ranger"?55:30;
 export const companionMaxHp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseHp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*12;
 export const companionMaxMp=(agent:Pick<Agent,"classId"|"adventureLevel">)=>baseMp(agent.classId)+(Math.max(1,agent.adventureLevel??1)-1)*6;
+
+/** A recruited companion must recover before returning to dangerous hunts. */
+export function canJoinCompanionHunt(agent:Agent):boolean {
+  if(agent.companionHp===undefined&&agent.companionMp===undefined)return true;
+  const hp=agent.companionHp??companionMaxHp(agent);
+  const mp=agent.companionMp??companionMaxMp(agent);
+  return hp>0&&hp/companionMaxHp(agent)>=0.55&&agent.stamina>=35&&
+    (agent.classId!=="mage"||mp/companionMaxMp(agent)>=0.25);
+}
 const ready=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=1;
 const skillReady=(minute:number,last:number|undefined)=>last===undefined||((minute-last+1440)%1440)>=4;
 export type CompanionCombatTactic="balanced"|"aggressive"|"defensive";
