@@ -7,6 +7,7 @@ import {createGameSave,parseGameSave,SAVE_VERSION} from "../../src/core/save/sav
 describe("autonomous adventurer simulation",()=>{
   it("creates ten distinct persistent adventurers with class and persona data",()=>{
     const world=createAiWorld(1000);
+    expect(AI_AGENT_DEFINITIONS).toHaveLength(10);
     expect(world.agents).toHaveLength(10);
     expect(new Set(world.agents.map(a=>a.id)).size).toBe(10);
     expect(world.agents.every(a=>a.persona.length>0)).toBe(true);
