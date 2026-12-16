@@ -61,7 +61,7 @@ export class ForestScene extends Phaser.Scene {
     this.registry.set("questJournal", this.questJournal);
     this.aiWorld = (this.registry.get("aiWorld") as AiWorldState | undefined) ?? createAiWorld();
     this.playerParty = (this.registry.get("playerParty") as PlayerPartyState | null | undefined) ?? null;
-    if(this.playerParty){const ids=new Set(this.playerParty.memberIds);this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>ids.has(agent.id)?{...agent,zone:"forest" as const,tile:{col:9,row:8},activity:"explore" as const,state:"traveling" as const}:agent)};}
+    if(this.playerParty){const ids=new Set(this.playerParty.memberIds);this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(agent=>ids.has(agent.id)?{...agent,zone:"forest" as const,tile:{col:9+this.playerParty!.memberIds.indexOf(agent.id),row:8},activity:"explore" as const,state:"traveling" as const}:agent)};}
     this.registry.set("aiWorld", this.aiWorld);
     this.playerTile = { ...FOREST_START };
     this.logs = ["你踏入幽暗森林。史萊姆在樹影間蠢動。", "Q 普通攻擊｜1 職業技能｜C 切換職業｜R 返回村莊"];
@@ -366,7 +366,7 @@ export class ForestScene extends Phaser.Scene {
   private movePartyMemberToZone(zone:"village"|"forest"):void{
     if(!this.playerParty)return;
     const ids=new Set(this.playerParty.memberIds);
-    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>ids.has(item.id)?{...item,zone,tile:{col:9,row:8},activity:"social" as const,state:"idle" as const}:item)};
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>ids.has(item.id)?{...item,zone,tile:{col:9+this.playerParty!.memberIds.indexOf(item.id),row:8},activity:"social" as const,state:"idle" as const}:item)};
     this.registry.set("aiWorld",this.aiWorld);
   }
 
