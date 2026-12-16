@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { createCharacter } from "../../core/character/character";
 import { AI_AGENT_DEFINITIONS, agentActivityLabel, createAiWorld, settleAiOffline, stepAiWorld, type AiWorldState, type Agent } from "../../core/ai/agents";
 import { buildPlayerGreeting, interactWithAgent, relationshipLabel, type PlayerInteractionChoice } from "../../core/ai/social";
-import { dismissPlayerParty, findPlayerCompanionFollowTile, inviteAgentToPlayerParty, type PlayerPartyState } from "../../core/ai/playerParty";
+import { dismissPlayerParty, findPlayerCompanionFollowTile, inviteAgentToPlayerParty, PLAYER_PARTY_LIMIT, type PlayerPartyState } from "../../core/ai/playerParty";
 import { acceptForestPatrol, createQuestJournal, FOREST_PATROL_QUEST, questStatusText, type QuestJournal } from "../../core/quests/quests";
 import { loadBrowserSave, saveBrowserGame } from "../../adapters/browserSave";
 import { VILLAGE_RESIDENTS, type ResidentDefinition } from "../../core/actors/residents";
@@ -422,7 +422,7 @@ export class BootScene extends Phaser.Scene {
     const agent=this.aiWorld.agents.find(item=>item.id===this.dialogueAgentId);
     if(!agent)return;
     const result=inviteAgentToPlayerParty(agent,{zone:"village",tile:this.playerTile},this.aiWorld.worldMinute,this.playerParty);
-    this.dialogueText.setText(result.reason+"\\n\\n"+(result.accepted?"隊伍已成立。前往森林時，隊友會一同出發。":"可以先透過交談建立信任，再嘗試邀請。")+"\\n\\nE / ESC 關閉");
+    this.dialogueText.setText(result.reason+"\\n\\n"+(result.accepted?"隊伍成員："+(result.state?.memberIds.length??0)+"/"+PLAYER_PARTY_LIMIT+"。按 6 可讓目前交談的隊友離隊。":"可以先透過交談建立信任，再嘗試邀請。")+"\\n\\nE / ESC 關閉");
     if(result.accepted){
       this.playerParty=result.state;
       this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?result.agent:item)};
@@ -434,7 +434,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   private dismissDialogueAgent(): void {
-    if(!this.dialogueAgentId||this.playerParty?.memberId!==this.dialogueAgentId){
+    if(!this.dialogueAgentId||!this.playerParty?.memberIds.includes(this.dialogueAgentId)){
       this.dialogueText.setText("這位居民目前不是你的隊友。\\n\\nE / ESC 關閉");return;
     }
     const agent=this.aiWorld.agents.find(item=>item.id===this.dialogueAgentId);
@@ -443,32 +443,31 @@ export class BootScene extends Phaser.Scene {
     this.playerParty=result.state;
     this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?result.agent:item)};
     this.registry.set("aiWorld",this.aiWorld);
-    this.registry.set("playerParty",null);
+    this.registry.set("playerParty",this.playerParty);
     this.dialogueText.setText(result.reason+"\\n\\nE / ESC 關閉");
     this.refreshAiPanel();
-    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,null);
+    saveBrowserGame(this.registry.get("playerCharacter"),this.questJournal,this.aiWorld,this.playerParty);
   }
 
   private movePartyMemberToZone(zone:"village"|"forest"):void{
     if(!this.playerParty)return;
-    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId);
-    if(!agent)return;
-    const tile=zone==="forest"?{col:9,row:8}:{col:9,row:8};
-    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,zone,tile,activity:"explore" as const,state:"traveling" as const}:item)};
+    const ids=new Set(this.playerParty.memberIds);
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>ids.has(item.id)?{...item,zone,tile:{col:9,row:8},activity:"explore" as const,state:"traveling" as const}:item)};
     this.registry.set("aiWorld",this.aiWorld);
   }
 
   private updatePartyFollow():void{
     if(!this.playerParty)return;
-    const agent=this.aiWorld.agents.find(item=>item.id===this.playerParty?.memberId&&item.zone==="village");
-    if(!agent)return;
-    const target=findPlayerCompanionFollowTile({zone:"village",tile:this.playerTile},[...this.residents.map(item=>item.tile),...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="village").map(item=>item.tile)]);
-    if(!target)return;
-    const blocked=new Set([...this.residents.map(item=>keyOf(item.tile)),...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="village").map(item=>keyOf(item.tile)),keyOf(this.playerTile)]);
-    const path=findPath(agent.tile,target,isWalkable,blocked);
-    if(!path.length)return;
-    const next=path[0];
-    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>item.id===agent.id?{...item,tile:next}:item)};
+    const ids=new Set(this.playerParty.memberIds),updates=new Map<string,TilePoint>();
+    for(const agent of this.aiWorld.agents.filter(item=>ids.has(item.id)&&item.zone==="village")){
+      const occupied=[...this.residents.map(item=>item.tile),...this.aiWorld.agents.filter(item=>item.id!==agent.id&&item.zone==="village").map(item=>updates.get(item.id)??item.tile),this.playerTile];
+      const target=findPlayerCompanionFollowTile({zone:"village",tile:this.playerTile},occupied);
+      if(!target)continue;
+      const path=findPath(agent.tile,target,isWalkable,new Set(occupied.map(keyOf)));
+      if(path.length)updates.set(agent.id,path[0]);
+    }
+    if(!updates.size)return;
+    this.aiWorld={...this.aiWorld,agents:this.aiWorld.agents.map(item=>updates.has(item.id)?{...item,tile:updates.get(item.id)!}:item)};
     this.syncAiActors();
   }
 
