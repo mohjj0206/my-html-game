@@ -19,7 +19,7 @@ export interface Agent {
   state:AgentState; stamina:number; morale:number; supplies:number; completedHunts:number; lastActionAt:number;
   color?:number; adventureWins?:number; adventureLevel?:number; lastHuntMinute?:number;
   adventureXp?:number; adventureGold?:number; adventureLoot?:string[]; lastHuntSummary?:string; lastHuntWon?:boolean; lastHuntEvents?:string[]; partyId?:string|null;
-  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number;
+  memories?:string[]; relationships?:Record<string,number>; lastSocialMinute?:number; lastDialogue?:string; lastPlayerInteractionMinute?:number; lastSupportMinute?:number; lastPlayerInviteMinute?:number;
 }
 export interface AiWorldState {version:1;worldMinute:number;lastSimulatedAt:number;agents:Agent[];}
 export interface AgentDecision {activity:AgentActivity;score:number;reason:string;}
@@ -194,5 +194,6 @@ export function isValidAiWorld(value:unknown):value is AiWorldState{
    (a.lastSocialMinute===undefined||Number.isInteger(a.lastSocialMinute)&&a.lastSocialMinute>=0&&a.lastSocialMinute<1440)&&
    (a.lastDialogue===undefined||typeof a.lastDialogue==="string")&&
    (a.lastPlayerInteractionMinute===undefined||Number.isInteger(a.lastPlayerInteractionMinute)&&a.lastPlayerInteractionMinute>=0&&a.lastPlayerInteractionMinute<1440)&&
-   (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440));
+   (a.lastSupportMinute===undefined||Number.isInteger(a.lastSupportMinute)&&a.lastSupportMinute>=0&&a.lastSupportMinute<1440)&&
+   (a.lastPlayerInviteMinute===undefined||Number.isInteger(a.lastPlayerInviteMinute)&&a.lastPlayerInviteMinute>=0&&a.lastPlayerInviteMinute<1440));
 }
